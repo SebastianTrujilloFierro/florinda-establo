@@ -1,0 +1,56 @@
+{
+  "name": "Florinda · Establo",
+  "short_name": "Florinda",
+  "description": "Registro completo de ganado: grupos, fichas, leche, salud, reproducción, genealogía y copias de seguridad. Funciona sin conexión.",
+  "id": "./",
+  "start_url": "./index.html#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#060d11",
+  "theme_color": "#071318",
+  "lang": "es",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Animales",
+      "short_name": "Animales",
+      "url": "./index.html#/animals",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Registrar leche",
+      "short_name": "Leche",
+      "url": "./index.html#/milk",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Copias de seguridad",
+      "short_name": "Copias",
+      "url": "./index.html#/backup",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

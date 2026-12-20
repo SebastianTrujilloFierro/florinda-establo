@@ -1,0 +1,163 @@
+// Florinda · Establo — ajustes de la finca, instalación, datos y zona peligrosa
+
+import * as db from '../db.js';
+import { APP_NAME, SCHEMA_VERSION } from '../model.js';
+import { html, icon, toast, confirmDialog, confirmTyped, fmtBytes } from '../ui.js';
+
+export async function render(ctx) {
+  const { state } = ctx;
+  const s = state.settings || {};
+  const [est, counts] = await Promise.all([db.storageEstimate(), db.getCounts()]);
+  const pct = est.quota ? Math.min(100, Math.round((est.usage / est.quota) * 100)) : 0;
+  const canInstall = ctx.canInstall();
+
+  return {
+    title: 'Ajustes',
+    subtitle: 'CONFIGURACIÓN DE FLORINDA',
+    html: html`
+      <div class="page-head">
+        <div>
+          <h2>Ajustes</h2>
+          <div class="sub">Datos de la finca, instalación en PC o teléfono, almacenamiento y mantenimiento.</div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-bottom:16px">
+        <div class="panel">
+          <div class="panel-head"><h3>${icon('cow')}Datos de la finca</h3></div>
+          <div class="panel-body">
+            <form id="settings-form" class="form-grid">
+              <div class="field"><label for="s-farm">Nombre de la finca</label><input class="input" id="s-farm" maxlength="80" value="${s.farmName || ''}" placeholder="Ej.: Finca La Esperanza"></div>
+              <div class="field"><label for="s-owner">Dueño / responsable</label><input class="input" id="s-owner" maxlength="80" value="${s.owner || ''}" placeholder="Tu nombre"></div>
+              <div class="field"><label for="s-phone">Teléfono</label><input class="input" id="s-phone" maxlength="40" value="${s.phone || ''}" placeholder="Opcional"></div>
+              <div class="field"><label for="s-address">Ubicación</label><input class="input" id="s-address" maxlength="120" value="${s.address || ''}" placeholder="Vereda, municipio…"></div>
+              <div class="field"><label for="s-currency">Símbolo de moneda</label><input class="input" id="s-currency" maxlength="6" value="${s.currency || '$'}"></div>
+              <div class="field"><label for="s-backup-days">Recordar copia cada (días)</label><input class="input" id="s-backup-days" type="number" min="1" max="90" step="1" value="${s.backupReminderDays ?? 7}"></div>
+              <div class="field full"><button type="submit" class="btn btn-primary">${icon('check')}Guardar ajustes</button></div>
+            </form>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel" style="margin-bottom:14px">
+            <div class="panel-head"><h3>${icon('download')}Instalar como aplicación</h3></div>
+            <div class="panel-body">
+              <p class="note" style="margin-top:0">
+                Florinda es una PWA: funciona sin internet y se instala como una app normal en <b>PC</b> y <b>teléfono</b>.
+              </p>
+              ${canInstall ? html`
+                <button type="button" class="btn btn-primary btn-block" id="install-btn" style="margin:10px 0">${icon('download')}Instalar Florinda en este dispositivo</button>` : html`
+                <div class="callout info" style="margin:10px 0">${icon('info')}<div>Si tu navegador no muestra el botón de instalación: usa el menú → <b>Instalar aplicación</b> / <b>Agregar a pantalla de inicio</b>. En PC también puedes abrirla con el lanzador <span class="mono">run.sh</span>.</div></div>`}
+              <ul class="list-clean" style="font-size:12.5px">
+                <li><b>PC (Linux/Windows/Mac):</b> abre la app en Brave/Chrome desde el servidor local o instálala desde el menú del navegador. En este equipo tienes <span class="mono">run.sh</span> y el acceso directo <span class="mono">florinda.desktop</span>.</li>
+                <li><b>Android:</b> abre la URL en Chrome → menú ⋮ → <b>Instalar aplicación</b>. Queda con su icono y funciona offline.</li>
+                <li><b>iPhone:</b> Safari → Compartir → <b>Agregar a pantalla de inicio</b>.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h3>${icon('archive')}Almacenamiento local</h3></div>
+            <div class="panel-body">
+              <div class="kv-grid" style="margin-bottom:10px">
+                <div class="kv"><span class="k">Animales</span><span class="v">${counts.animals}</span></div>
+                <div class="kv"><span class="k">Grupos</span><span class="v">${counts.groups}</span></div>
+                <div class="kv"><span class="k">Medios</span><span class="v">${counts.media}</span></div>
+                <div class="kv"><span class="k">Uso</span><span class="v">${fmtBytes(est.usage)}</span></div>
+              </div>
+              <div class="progress"><span style="width:${pct}%"></span></div>
+              <div class="help" style="margin-top:6px">${est.quota ? `${pct}% de ${fmtBytes(est.quota)} disponibles en el navegador.` : 'El navegador no informa la cuota de almacenamiento.'}</div>
+              <div class="note" style="margin-top:8px">Los datos viven en la base local del navegador (IndexedDB). Si borras los datos del navegador sin haber exportado una copia, se pierden. Exporta desde <a href="#/backup">Copias</a>.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px">
+        <div class="panel-head"><h3>${icon('star')}Datos de ejemplo</h3></div>
+        <div class="panel-body">
+          <p class="note" style="margin-top:0">Carga un establo de demostración (vacas de ordeño, toro, terneros con fotos, leche, salud y genealogía) para probar la app. Se añaden sin borrar lo que ya tengas.</p>
+          <button type="button" class="btn btn-amber" id="load-demo-settings">${icon('star')}Cargar datos de ejemplo</button>
+        </div>
+      </div>
+
+      <div class="panel" style="border-color:rgba(255,97,112,.35)">
+        <div class="panel-head"><h3 style="color:var(--red)">${icon('alert')}Zona peligrosa</h3></div>
+        <div class="panel-body">
+          <p class="note" style="margin-top:0"><b>Borrar todos los datos</b> elimina animales, grupos, fotos, videos y ajustes de este dispositivo. Exporta una copia antes. No se puede deshacer.</p>
+          <button type="button" class="btn btn-danger" id="reset-all">${icon('trash')}Borrar todos los datos</button>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top:14px;text-align:center">
+        ${APP_NAME} · Establo v1.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+      </div>`,
+    mount(root) {
+      root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const num = (id) => Number(root.querySelector(id)?.value) || 0;
+        try {
+          await db.saveSettings({
+            farmName: root.querySelector('#s-farm').value.trim() || 'Mi finca',
+            owner: root.querySelector('#s-owner').value.trim(),
+            phone: root.querySelector('#s-phone').value.trim(),
+            address: root.querySelector('#s-address').value.trim(),
+            currency: root.querySelector('#s-currency').value.trim() || '$',
+            backupReminderDays: Math.max(1, num('#s-backup-days') || 7)
+          });
+          toast('Ajustes guardados', 'success');
+          await ctx.refresh();
+        } catch (err) {
+          toast(err?.message || 'No se pudieron guardar los ajustes', 'error');
+        }
+      });
+
+      root.querySelector('#install-btn')?.addEventListener('click', () => ctx.install());
+
+      root.querySelector('#load-demo-settings')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const ok = await confirmDialog({
+          title: '¿Cargar datos de ejemplo?',
+          message: 'Se añadirán varios animales de demostración con fotos, leche y genealogía. No se borra nada de lo que ya tienes.',
+          confirmText: 'Cargar ejemplo',
+          danger: false
+        });
+        if (!ok) return;
+        btn.disabled = true;
+        try {
+          await db.loadDemoData();
+          toast('Datos de ejemplo cargados', 'success');
+          await ctx.refresh();
+        } catch (err) {
+          toast(err?.message || 'No se pudieron cargar los datos de ejemplo', 'error');
+          btn.disabled = false;
+        }
+      });
+
+      root.querySelector('#reset-all')?.addEventListener('click', async () => {
+        const first = await confirmDialog({
+          title: '¿Borrar todos los datos?',
+          message: 'Esto elimina animales, grupos, fotos, videos y ajustes de este dispositivo. Asegúrate de haber exportado una copia.',
+          confirmText: 'Continuar',
+          danger: true
+        });
+        if (!first) return;
+        const typed = await confirmTyped({
+          title: 'Confirmación final',
+          message: 'Se borrará TODO el establo de este dispositivo y se restaurarán los grupos y ajustes por defecto.',
+          word: 'BORRAR',
+          confirmText: 'Borrar todo'
+        });
+        if (!typed) return;
+        try {
+          await db.resetAll();
+          toast('Datos borrados. Florinda quedó como nueva.', 'success');
+          ctx.navigate('#/dashboard');
+          await ctx.refresh();
+        } catch (err) {
+          toast(err?.message || 'No se pudieron borrar los datos', 'error');
+        }
+      });
+    }
+  };
+}

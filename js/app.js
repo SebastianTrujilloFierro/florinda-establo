@@ -1,0 +1,388 @@
+// Florinda · Establo — arranque, estado, router y layout
+
+import * as db from './db.js';
+import { buildAlerts, farmStats } from './model.js';
+import { html, raw, icon, toast, navigate, $$ } from './ui.js';
+
+import * as dashboard from './views/dashboard.js';
+import * as groups from './views/groups.js';
+import * as animals from './views/animals.js';
+import * as animalDetail from './views/animal-detail.js';
+import * as milk from './views/milk.js';
+import * as weights from './views/weights.js';
+import * as health from './views/health.js';
+import * as reproduction from './views/reproduction.js';
+import * as genealogy from './views/genealogy.js';
+import * as alerts from './views/alerts.js';
+import * as backup from './views/backup.js';
+import * as settings from './views/settings.js';
+
+const NAV_MAIN = [
+  { section: 'Establo', items: [
+    { route: 'dashboard', label: 'Panel', icon: 'dashboard' },
+    { route: 'groups', label: 'Grupos', icon: 'layers' },
+    { route: 'animals', label: 'Animales', icon: 'cow' }
+  ]},
+  { section: 'Producción', items: [
+    { route: 'milk', label: 'Leche', icon: 'milk' },
+    { route: 'reproduction', label: 'Reproducción', icon: 'baby' },
+    { route: 'health', label: 'Salud', icon: 'heart' },
+    { route: 'genealogy', label: 'Genealogía', icon: 'dna' },
+    { route: 'alerts', label: 'Alertas', icon: 'bell', badge: true }
+  ]},
+  { section: 'Sistema', items: [
+    { route: 'backup', label: 'Copias', icon: 'backup' },
+    { route: 'settings', label: 'Ajustes', icon: 'settings' }
+  ]}
+];
+
+const BOTTOM_NAV = [
+  { route: 'dashboard', label: 'Panel', icon: 'dashboard' },
+  { route: 'animals', label: 'Animales', icon: 'cow' },
+  { route: 'milk', label: 'Leche', icon: 'milk' },
+  { route: 'alerts', label: 'Alertas', icon: 'bell', badge: true },
+  { route: '__more', label: 'Más', icon: 'more' }
+];
+
+const state = {
+  settings: null,
+  groups: [],
+  animals: [],
+  media: [],
+  alerts: [],
+  stats: null,
+  ready: false
+};
+
+let installEvent = null;
+let cleanupView = null;
+let renderToken = 0;
+
+const ROUTES = {
+  dashboard,
+  groups,
+  animals,
+  'animal-detail': animalDetail,
+  milk,
+  weights,
+  health,
+  reproduction,
+  genealogy,
+  alerts,
+  backup,
+  settings
+};
+
+export function getState() {
+  return state;
+}
+
+export async function loadState() {
+  const [settings, groups, animals, media] = await Promise.all([
+    db.getSettings(), db.listGroups(), db.listAnimals(), db.listMedia()
+  ]);
+  state.settings = settings;
+  state.groups = groups;
+  state.animals = animals;
+  state.media = media;
+  state.alerts = buildAlerts({ animals, settings });
+  state.stats = farmStats(animals);
+  state.ready = true;
+}
+
+function parseHash() {
+  const rawHash = location.hash.replace(/^#\/?/, '') || 'dashboard';
+  const normalized = rawHash.startsWith('animal/') ? rawHash : rawHash;
+  const [path, queryString = ''] = normalized.split('?');
+  const segments = path.split('/').filter(Boolean);
+  const query = Object.fromEntries(new URLSearchParams(queryString));
+  let name = segments[0] || 'dashboard';
+  let params = {};
+  if (name === 'animal') {
+    name = 'animal-detail';
+    params.id = segments[1] || '';
+  } else if (name === 'group') {
+    name = 'animals';
+    query.group = segments[1] || '';
+  }
+  if (!ROUTES[name]) name = 'dashboard';
+  return { name, params, query };
+}
+
+function alertBadgeCount() {
+  return state.alerts.filter((a) => a.severity === 'urgent' || a.severity === 'warn').length;
+}
+
+function navBadge(route) {
+  if (route !== 'alerts') return 0;
+  return alertBadgeCount();
+}
+
+function buildShell() {
+  const app = document.getElementById('app');
+  const navHtml = NAV_MAIN.map((sec) => html`
+    <div class="nav-section">
+      <div class="nav-title">${sec.section}</div>
+      ${sec.items.map((item) => html`
+        <a class="nav-link" href="#/${item.route}" data-route="${item.route}">
+          <span class="nav-ico">${icon(item.icon)}</span>
+          <span>${item.label}</span>
+          ${item.badge ? html`<span class="nav-badge hidden" data-badge="${item.route}">0</span>` : ''}
+        </a>`)}
+    </div>`).join('');
+
+  const bottomHtml = BOTTOM_NAV.map((item) => {
+    if (item.route === '__more') {
+      return html`<button type="button" class="bottom-nav-item" data-more><span>${icon(item.icon)}</span><span>${item.label}</span></button>`;
+    }
+    return html`
+      <a class="bottom-nav-item" href="#/${item.route}" data-route="${item.route}">
+        ${icon(item.icon)}
+        <span>${item.label}</span>
+        ${item.badge ? html`<span class="bn-badge hidden" data-badge="${item.route}">0</span>` : ''}
+      </a>`;
+  }).join('');
+
+  app.innerHTML = html`
+    <aside class="sidebar">
+      <div class="brand" data-home title="Ir al panel">
+        <div class="brand-mark"><img src="icons/favicon.svg" alt=""></div>
+        <div class="brand-text">
+          <span class="brand-name">FLORINDA</span>
+          <span class="brand-sub">Establo · v1.0</span>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Navegación principal">${raw(navHtml)}</nav>
+      <div class="sidebar-foot">
+        <button type="button" class="backup-chip" data-backup-chip title="Ir a copias de seguridad">
+          ${icon('backup')}
+          <span data-backup-text>Cargando copias…</span>
+        </button>
+        <span class="version-tag">OFFLINE · DATOS LOCALES</span>
+      </div>
+    </aside>
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="page-title">Panel</h1>
+          <div class="topbar-sub" id="page-sub">RESUMEN DEL ESTABLO</div>
+        </div>
+        <div class="topbar-actions">
+          <span class="farm-pill" title="Finca"><span class="dot" data-net-dot></span><span data-farm-name>Mi finca</span></span>
+          <button type="button" class="btn btn-icon btn-ghost hidden" data-install title="Instalar aplicación">${icon('download')}</button>
+          <button type="button" class="btn btn-icon btn-ghost" data-backup-chip title="Copia de seguridad">${icon('backup')}</button>
+        </div>
+      </header>
+      <main id="main" class="page" tabindex="-1"></main>
+    </div>
+    <nav class="bottom-nav" aria-label="Navegación inferior">${raw(bottomHtml)}</nav>
+  `;
+
+  // Eventos del shell
+  app.querySelector('[data-home]')?.addEventListener('click', () => navigate('#/dashboard'));
+  app.querySelectorAll('[data-backup-chip]').forEach((b) => b.addEventListener('click', () => navigate('#/backup')));
+  app.querySelector('[data-more]')?.addEventListener('click', openMoreSheet);
+  app.querySelector('[data-install]')?.addEventListener('click', promptInstall);
+
+  const netDot = app.querySelector('[data-net-dot]');
+  const updateNet = () => {
+    if (!netDot) return;
+    netDot.className = `dot ${navigator.onLine ? 'green' : 'amber'}`;
+    netDot.title = navigator.onLine ? 'En línea' : 'Sin conexión (la app funciona igual)';
+  };
+  window.addEventListener('online', updateNet);
+  window.addEventListener('offline', updateNet);
+  updateNet();
+}
+
+function updateChrome() {
+  const { name } = parseHash();
+  const activeRoute = name === 'animal-detail' ? 'animals' : name;
+  $$('.nav-link[data-route]').forEach((el) => el.classList.toggle('active', el.dataset.route === activeRoute));
+  $$('.bottom-nav-item[data-route]').forEach((el) => el.classList.toggle('active', el.dataset.route === activeRoute));
+
+  const count = alertBadgeCount();
+  $$('[data-badge]').forEach((el) => {
+    el.textContent = count > 99 ? '99+' : String(count);
+    el.classList.toggle('hidden', count === 0);
+  });
+
+  const farmEl = document.querySelector('[data-farm-name]');
+  if (farmEl) farmEl.textContent = state.settings?.farmName || 'Mi finca';
+
+  const backupText = document.querySelector('[data-backup-text]');
+  const chip = document.querySelector('.backup-chip');
+  if (backupText && chip) {
+    const last = state.settings?.lastBackupAt;
+    if (!last) {
+      backupText.textContent = 'Sin copia todavía';
+      chip.classList.remove('ok');
+    } else {
+      const days = Math.max(0, Math.floor((Date.now() - new Date(last).getTime()) / 86400000));
+      backupText.textContent = days === 0 ? 'Copia al día' : `Última copia: hace ${days} d`;
+      chip.classList.toggle('ok', days < (Number(state.settings?.backupReminderDays) || 7));
+    }
+  }
+
+  const installBtn = document.querySelector('[data-install]');
+  if (installBtn) installBtn.classList.toggle('hidden', !installEvent);
+}
+
+function openMoreSheet() {
+  const root = document.getElementById('sheet-root');
+  const items = [
+    ['groups', 'Grupos', 'layers'],
+    ['reproduction', 'Reproducción', 'baby'],
+    ['health', 'Salud', 'heart'],
+    ['genealogy', 'Genealogía', 'dna'],
+    ['backup', 'Copias', 'backup'],
+    ['settings', 'Ajustes', 'settings']
+  ];
+  root.innerHTML = html`
+    <div class="sheet-backdrop" data-sheet-close>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Más secciones">
+        <div class="sheet-handle"></div>
+        <h3>Más secciones</h3>
+        <div class="sheet-grid">
+          ${items.map(([route, label, ico]) => html`
+            <a class="sheet-item" href="#/${route}" data-sheet-link>${icon(ico)}<span>${label}</span></a>`)}
+        </div>
+      </div>
+    </div>`;
+  root.querySelector('[data-sheet-close]')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) root.innerHTML = '';
+  });
+  root.querySelectorAll('[data-sheet-link]').forEach((a) => a.addEventListener('click', () => { root.innerHTML = ''; }));
+}
+
+function closeModalsAndSheets() {
+  document.getElementById('modal-root').innerHTML = '';
+  document.getElementById('sheet-root').innerHTML = '';
+  document.body.style.overflow = '';
+}
+
+function makeCtx(route) {
+  return {
+    state,
+    params: route.params,
+    query: route.query,
+    navigate,
+    refresh: async () => { await loadState(); await renderRoute({ scroll: false }); },
+    reloadState: loadState,
+    toast,
+    install: promptInstall,
+    canInstall: () => !!installEvent,
+    openMore: openMoreSheet
+  };
+}
+
+async function renderRoute({ scroll = true } = {}) {
+  const token = ++renderToken;
+  const route = parseHash();
+  const mod = ROUTES[route.name] || ROUTES.dashboard;
+  const main = document.getElementById('main');
+  const ctx = makeCtx(route);
+
+  if (typeof cleanupView === 'function') {
+    try { cleanupView(); } catch (e) { console.warn(e); }
+    cleanupView = null;
+  }
+
+  updateChrome();
+  main.innerHTML = html`<div class="empty"><div class="empty-icon">${icon('refresh')}</div><div class="empty-title">Cargando…</div></div>`;
+
+  try {
+    const result = await mod.render(ctx);
+    if (token !== renderToken) return; // otra navegación ganó
+    const titleEl = document.getElementById('page-title');
+    const subEl = document.getElementById('page-sub');
+    if (titleEl) titleEl.textContent = result.title || 'Florinda';
+    if (subEl) subEl.textContent = result.subtitle || '';
+    document.title = `${result.title ? `${result.title} · ` : ''}Florinda`;
+    main.innerHTML = result.html || '';
+    main.dataset.route = route.name;
+    if (typeof result.mount === 'function') {
+      const cleanup = await result.mount(main, ctx);
+      if (typeof cleanup === 'function') cleanupView = cleanup;
+    }
+    if (scroll) window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  } catch (err) {
+    console.error('Error al renderizar la vista:', err);
+    if (token !== renderToken) return;
+    main.innerHTML = html`
+      <div class="empty">
+        <div class="empty-icon">${icon('alert')}</div>
+        <div class="empty-title">Algo se enredó en el establo</div>
+        <div class="empty-text">${err?.message || 'Error desconocido al cargar la vista.'}</div>
+        <button type="button" class="btn btn-primary" id="retry-view">${icon('refresh')}Reintentar</button>
+      </div>`;
+    main.querySelector('#retry-view')?.addEventListener('click', () => renderRoute());
+  }
+}
+
+async function promptInstall() {
+  if (!installEvent) {
+    toast('Para instalar: menú del navegador → "Instalar app" o "Agregar a pantalla de inicio".', 'info', 5200);
+    return;
+  }
+  installEvent.prompt();
+  const choice = await installEvent.userChoice;
+  if (choice.outcome === 'accepted') toast('Florinda instalada en tu dispositivo', 'success');
+  installEvent = null;
+  updateChrome();
+}
+
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!window.isSecureContext) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+      console.warn('Service worker no registrado:', err?.message || err);
+    });
+  });
+}
+
+async function boot() {
+  try {
+    await db.ensureDefaults();
+    await loadState();
+    buildShell();
+    await renderRoute();
+    document.body.dataset.ready = '1';
+    if (state.animals.length === 0) {
+      // El panel muestra el estado vacío con botón para cargar ejemplo.
+    }
+    db.requestPersistence().catch(() => {});
+  } catch (err) {
+    console.error(err);
+    const app = document.getElementById('app');
+    app.innerHTML = html`
+      <div class="boot-screen">
+        <div class="empty-icon">${icon('alert')}</div>
+        <h1 style="font-size:20px;letter-spacing:2px">No se pudo iniciar Florinda</h1>
+        <p class="boot-sub" style="max-width:420px;text-align:center;line-height:1.5">${err?.message || 'Revisa que el navegador permita almacenamiento local (IndexedDB) y vuelve a intentar.'}</p>
+        <button type="button" class="btn btn-primary" onclick="location.reload()">${icon('refresh')}Reintentar</button>
+      </div>`;
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  if (state.ready) renderRoute();
+});
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  updateChrome();
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  toast('Florinda instalada', 'success');
+  updateChrome();
+});
+
+window.florinda = { state, loadState, navigate, toast, refresh: async () => { await loadState(); await renderRoute({ scroll: false }); }, promptInstall };
+window.__florindaInstall = promptInstall;
+
+registerSW();
+boot();
