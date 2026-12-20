@@ -9,7 +9,7 @@ export async function render(ctx) {
   const s = state.settings || {};
   const [est, counts] = await Promise.all([db.storageEstimate(), db.getCounts()]);
   const pct = est.quota ? Math.min(100, Math.round((est.usage / est.quota) * 100)) : 0;
-  const canInstall = ctx.canInstall();
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
   return {
     title: 'Ajustes',
@@ -45,9 +45,10 @@ export async function render(ctx) {
               <p class="note" style="margin-top:0">
                 Florinda es una PWA: funciona sin internet y se instala como una app normal en <b>PC</b> y <b>teléfono</b>.
               </p>
-              ${canInstall ? html`
-                <button type="button" class="btn btn-primary btn-block" id="install-btn" style="margin:10px 0">${icon('download')}Instalar Florinda en este dispositivo</button>` : html`
-                <div class="callout info" style="margin:10px 0">${icon('info')}<div>Si tu navegador no muestra el botón de instalación: usa el menú → <b>Instalar aplicación</b> / <b>Agregar a pantalla de inicio</b>. En PC también puedes abrirla con el lanzador <span class="mono">run.sh</span>.</div></div>`}
+              ${standalone ? html`
+                <div class="callout info" style="margin:10px 0">${icon('check')}<div>Ya estás usando Florinda como aplicación instalada en este dispositivo.</div></div>` : html`
+                <button type="button" class="btn btn-primary btn-block" id="install-btn" style="margin:10px 0">${icon('download')}Instalar Florinda en este dispositivo</button>
+                <div class="callout info" style="margin:10px 0">${icon('info')}<div>Si estás dentro de WhatsApp, Instagram o Facebook, ese navegador no permite instalar: copia el link y ábrelo en <b>Chrome</b> (Android) o <b>Safari</b> (iPhone).</div></div>`}
               <ul class="list-clean" style="font-size:12.5px">
                 <li><b>PC (Linux/Windows/Mac):</b> abre la app en Brave/Chrome desde el servidor local o instálala desde el menú del navegador. En este equipo tienes <span class="mono">run.sh</span> y el acceso directo <span class="mono">florinda.desktop</span>.</li>
                 <li><b>Android:</b> abre la URL en Chrome → menú ⋮ → <b>Instalar aplicación</b>. Queda con su icono y funciona offline.</li>

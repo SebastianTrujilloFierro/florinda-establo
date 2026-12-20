@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { buildAlerts, farmStats } from './model.js';
-import { html, raw, icon, toast, navigate, $$ } from './ui.js';
+import { html, raw, icon, toast, navigate, $$, openModal } from './ui.js';
 
 import * as dashboard from './views/dashboard.js';
 import * as groups from './views/groups.js';
@@ -169,10 +169,14 @@ function buildShell() {
         </div>
         <div class="topbar-actions">
           <span class="farm-pill" title="Finca"><span class="dot" data-net-dot></span><span data-farm-name>Mi finca</span></span>
-          <button type="button" class="btn btn-icon btn-ghost hidden" data-install title="Instalar aplicación">${icon('download')}</button>
+          <button type="button" class="btn btn-icon btn-ghost" data-install title="Instalar aplicación">${icon('download')}</button>
           <button type="button" class="btn btn-icon btn-ghost" data-backup-chip title="Copia de seguridad">${icon('backup')}</button>
         </div>
       </header>
+      <div class="inapp-banner hidden" data-inapp-banner>
+        <div class="inapp-banner-text">${icon('info')}<span data-inapp-text>Estás en un navegador dentro de otra app. Para instalar Florinda, abre este link en <b>Chrome</b>.</span></div>
+        <button type="button" class="btn btn-sm btn-primary" data-install-help>Ver cómo</button>
+      </div>
       <main id="main" class="page" tabindex="-1"></main>
     </div>
     <nav class="bottom-nav" aria-label="Navegación inferior">${raw(bottomHtml)}</nav>
@@ -183,6 +187,9 @@ function buildShell() {
   app.querySelectorAll('[data-backup-chip]').forEach((b) => b.addEventListener('click', () => navigate('#/backup')));
   app.querySelector('[data-more]')?.addEventListener('click', openMoreSheet);
   app.querySelector('[data-install]')?.addEventListener('click', promptInstall);
+  app.querySelector('[data-install-help]')?.addEventListener('click', showInstallHelp);
+  const banner = app.querySelector('[data-inapp-banner]');
+  if (banner && isInAppBrowser() && !isStandalone()) banner.classList.remove('hidden');
 
   const netDot = app.querySelector('[data-net-dot]');
   const updateNet = () => {
@@ -225,7 +232,7 @@ function updateChrome() {
   }
 
   const installBtn = document.querySelector('[data-install]');
-  if (installBtn) installBtn.classList.toggle('hidden', !installEvent);
+  if (installBtn) installBtn.classList.toggle('hidden', isStandalone());
 }
 
 function openMoreSheet() {
@@ -320,9 +327,62 @@ async function renderRoute({ scroll = true } = {}) {
   }
 }
 
+function isStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isInAppBrowser() {
+  const ua = navigator.userAgent || '';
+  if (/WhatsApp|FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|Telegram|TikTok|MicroMessenger/i.test(ua)) return true;
+  return /Android/i.test(ua) && /; wv\)/i.test(ua);
+}
+
+function showInstallHelp() {
+  const ua = navigator.userAgent || '';
+  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = isInAppBrowser();
+  const url = location.origin + location.pathname;
+  const body = html`
+    ${inApp ? html`<div class="callout danger" style="margin-bottom:12px">${icon('alert')}<div><b>Estás dentro del navegador de otra app</b> (WhatsApp, Instagram, Facebook…). Ese navegador <b>no permite instalar apps</b>. Copia el link y ábrelo en <b>Chrome</b>.</div></div>` : ''}
+    ${ios ? html`
+      <ol class="install-steps">
+        <li>Abre este link en <b>Safari</b> (no dentro de otra app).</li>
+        <li>Toca el botón <b>Compartir</b> (cuadrado con flecha).</li>
+        <li>Elige <b>Añadir a pantalla de inicio</b> y pulsa <b>Añadir</b>.</li>
+      </ol>` : html`
+      <ol class="install-steps">
+        <li>Abre este link en <b>Chrome</b> (no dentro de WhatsApp, Instagram o Facebook).</li>
+        <li>Toca el menú <b>⋮</b> arriba a la derecha.</li>
+        <li>Elige <b>Instalar aplicación</b> (o <b>Añadir a pantalla de inicio</b> → <b>Instalar</b>).</li>
+        <li>Confirma: aparecerá el icono de <b>Florinda</b> como una app más.</li>
+      </ol>`}
+    <div class="install-link"><span class="mono">${url}</span><button type="button" class="btn btn-sm" data-copy-link>Copiar link</button></div>
+    <p class="note">Si el menú de Chrome solo dice “Añadir a pantalla de inicio” sin opción de instalar, acepta igualmente: algunas versiones crean el acceso directo; para que quede como app independiente usa <b>Instalar aplicación</b>.</p>`;
+  openModal({
+    title: 'Instalar Florinda como app',
+    subtitle: 'Icono propio, pantalla completa y funciona sin internet',
+    body,
+    actions: [{ label: 'Entendido', class: 'btn-primary', icon: 'check' }],
+    onMount: ({ body }) => {
+      body.querySelector('[data-copy-link]')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(url);
+          toast('Link copiado. Pégalo en Chrome', 'success');
+        } catch {
+          toast('Selecciona y copia el link manualmente', 'info');
+        }
+      });
+    }
+  });
+}
+
 async function promptInstall() {
+  if (isStandalone()) {
+    toast('Florinda ya está instalada en este dispositivo', 'success');
+    return;
+  }
   if (!installEvent) {
-    toast('Para instalar: menú del navegador → "Instalar app" o "Agregar a pantalla de inicio".', 'info', 5200);
+    showInstallHelp();
     return;
   }
   installEvent.prompt();
