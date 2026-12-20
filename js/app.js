@@ -19,7 +19,7 @@ import * as settings from './views/settings.js';
 
 const NAV_MAIN = [
   { section: 'Establo', items: [
-    { route: 'dashboard', label: 'Panel', icon: 'dashboard' },
+    { route: 'dashboard', label: 'Inicio', icon: 'dashboard' },
     { route: 'groups', label: 'Grupos', icon: 'layers' },
     { route: 'animals', label: 'Animales', icon: 'cow' }
   ]},
@@ -27,7 +27,7 @@ const NAV_MAIN = [
     { route: 'milk', label: 'Leche', icon: 'milk' },
     { route: 'reproduction', label: 'Reproducción', icon: 'baby' },
     { route: 'health', label: 'Salud', icon: 'heart' },
-    { route: 'genealogy', label: 'Genealogía', icon: 'dna' },
+    { route: 'genealogy', label: 'Familia', icon: 'dna' },
     { route: 'alerts', label: 'Alertas', icon: 'bell', badge: true }
   ]},
   { section: 'Sistema', items: [
@@ -37,7 +37,7 @@ const NAV_MAIN = [
 ];
 
 const BOTTOM_NAV = [
-  { route: 'dashboard', label: 'Panel', icon: 'dashboard' },
+  { route: 'dashboard', label: 'Inicio', icon: 'dashboard' },
   { route: 'animals', label: 'Animales', icon: 'cow' },
   { route: 'milk', label: 'Leche', icon: 'milk' },
   { route: 'alerts', label: 'Alertas', icon: 'bell', badge: true },
@@ -145,11 +145,11 @@ function buildShell() {
 
   app.innerHTML = html`
     <aside class="sidebar">
-      <div class="brand" data-home title="Ir al panel">
+      <div class="brand" data-home title="Ir al inicio">
         <div class="brand-mark"><img src="icons/favicon.svg" alt=""></div>
         <div class="brand-text">
           <span class="brand-name">FLORINDA</span>
-          <span class="brand-sub">Establo · v1.0</span>
+          <span class="brand-sub">Establo · v1.1</span>
         </div>
       </div>
       <nav class="nav" aria-label="Navegación principal">${raw(navHtml)}</nav>
@@ -164,8 +164,8 @@ function buildShell() {
     <div class="main-wrap">
       <header class="topbar">
         <div class="topbar-title">
-          <h1 id="page-title">Panel</h1>
-          <div class="topbar-sub" id="page-sub">RESUMEN DEL ESTABLO</div>
+          <h1 id="page-title">Inicio</h1>
+          <div class="topbar-sub" id="page-sub">RESUMEN DE LA FINCA</div>
         </div>
         <div class="topbar-actions">
           <span class="farm-pill" title="Finca"><span class="dot" data-net-dot></span><span data-farm-name>Mi finca</span></span>
@@ -253,6 +253,7 @@ function openMoreSheet() {
         <div class="sheet-grid">
           ${items.map(([route, label, ico]) => html`
             <a class="sheet-item" href="#/${route}" data-sheet-link>${icon(ico)}<span>${label}</span></a>`)}
+          <button type="button" class="sheet-item" data-help>${icon('info')}<span>Ayuda y guía</span></button>
         </div>
       </div>
     </div>`;
@@ -260,6 +261,24 @@ function openMoreSheet() {
     if (e.target === e.currentTarget) root.innerHTML = '';
   });
   root.querySelectorAll('[data-sheet-link]').forEach((a) => a.addEventListener('click', () => { root.innerHTML = ''; }));
+  root.querySelector('[data-help]')?.addEventListener('click', () => { root.innerHTML = ''; openHelp(); });
+}
+
+function openHelp() {
+  openModal({
+    title: '¿Cómo usar Florinda?',
+    subtitle: 'GUÍA RÁPIDA',
+    body: html`
+      <ol class="help-steps">
+        <li><span class="help-num">1</span><div><b>Grupos:</b> organiza tu ganado en Lechería, Cría, Engorde, Toros o Enfermería. Puedes crear los grupos que quieras.</div></li>
+        <li><span class="help-num">2</span><div><b>Agrega cada animal</b> con el botón <b>+ Nuevo animal</b>: nombre, número, foto de portada y fecha de nacimiento. La edad se calcula sola cada día.</div></li>
+        <li><span class="help-num">3</span><div><b>Marcas:</b> si una marca tiene una forma especial, toca <b>Dibujar</b> y hazla con el dedo. Queda guardada en la ficha del animal.</div></li>
+        <li><span class="help-num">4</span><div><b>Producción:</b> registra los litros de leche en <b>Leche</b>; el peso, las vacunas y los partos desde la ficha de cada animal.</div></li>
+        <li><span class="help-num">5</span><div><b>Copias:</b> exporta un archivo para no perder tus datos o pasarlos a otro teléfono o al PC. Importa una copia en el otro dispositivo.</div></li>
+      </ol>
+      <p class="note" style="margin:12px 0 0">Abajo tienes <b>Inicio</b>, <b>Animales</b>, <b>Leche</b>, <b>Alertas</b> y <b>Más</b> para el resto de secciones.</p>`,
+    actions: [{ label: 'Entendido', class: 'btn-primary', icon: 'check' }]
+  });
 }
 
 function closeModalsAndSheets() {
@@ -327,8 +346,12 @@ async function renderRoute({ scroll = true } = {}) {
   }
 }
 
+function isNativeApp() {
+  return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+}
+
 function isStandalone() {
-  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return isNativeApp() || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 }
 
 function isInAppBrowser() {
@@ -393,6 +416,7 @@ async function promptInstall() {
 }
 
 function registerSW() {
+  if (isNativeApp()) return;
   if (!('serviceWorker' in navigator)) return;
   if (!window.isSecureContext) return;
   window.addEventListener('load', () => {

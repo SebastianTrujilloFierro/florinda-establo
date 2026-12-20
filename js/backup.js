@@ -4,7 +4,7 @@ import {
   BACKUP_FORMAT, SCHEMA_VERSION, APP_NAME, normalizeAnimal, normalizeGroup, normalizeSettings,
   categoryLabel, statusLabel, markTypeLabel, healthTypeInfo, reproTypeInfo, formatAge, milkByDate, milkTotals
 } from './model.js';
-import { blobToBase64, base64ToBlob, downloadBlob, downloadText, fileTimestamp, formatBytes } from './utils.js';
+import { blobToBase64, base64ToBlob, downloadBlob, fileTimestamp, formatBytes } from './utils.js';
 import * as db from './db.js';
 
 /* ---------------- Construcción / validación ---------------- */
@@ -143,11 +143,40 @@ export async function createBackupFile() {
   return { backup, json, filename, size: new Blob([json]).size };
 }
 
+function isNativePlatform() {
+  return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+}
+
+function utf8ToBase64(text) {
+  const bytes = new TextEncoder().encode(String(text));
+  const chunk = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function saveNativeFile(filename, text) {
+  const plugins = window.Capacitor?.Plugins || {};
+  const Filesystem = plugins.Filesystem;
+  const Share = plugins.Share;
+  if (!Filesystem || !Share) throw new Error('Los complementos nativos de archivos no están disponibles');
+  await Filesystem.writeFile({ path: filename, data: utf8ToBase64(text), directory: 'CACHE', recursive: true });
+  const { uri } = await Filesystem.getUri({ path: filename, directory: 'CACHE' });
+  await Share.share({ title: filename, text: 'Archivo de Florinda · Establo', url: uri, dialogTitle: 'Guardar o compartir' });
+  return uri;
+}
+
 export async function exportBackupFile() {
   const { json, filename, size, backup } = await createBackupFile();
-  downloadBlob(filename, new Blob([json], { type: 'application/json' }));
+  if (isNativePlatform()) {
+    await saveNativeFile(filename, json);
+  } else {
+    downloadBlob(filename, new Blob([json], { type: 'application/json' }));
+  }
   await db.saveSettings({ lastBackupAt: new Date().toISOString() });
-  return { filename, size, backup };
+  return { filename, size, backup, native: isNativePlatform() };
 }
 
 export async function readBackupFromFile(file) {
@@ -255,8 +284,12 @@ export async function exportCSV(kind = 'animals') {
     reproduction: () => [reproductionCSV(animals), `florinda-reproduccion-${stamp}.csv`]
   };
   [csv, filename] = (types[kind] || types.animals)();
-  downloadText(filename, csv, 'text/csv;charset=utf-8');
-  return { filename, size: new Blob([csv]).size };
+  if (isNativePlatform()) {
+    await saveNativeFile(filename, csv);
+  } else {
+    downloadBlob(filename, new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  }
+  return { filename, size: new Blob([csv]).size, native: isNativePlatform() };
 }
 
 export { formatBytes };

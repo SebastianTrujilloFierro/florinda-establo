@@ -20,14 +20,14 @@ import * as reproView from './reproduction.js';
 import * as genealogyView from './genealogy.js';
 
 const TABS = [
-  { id: 'ficha', label: 'Ficha', icon: 'file' },
-  { id: 'genealogia', label: 'Genealogía', icon: 'dna' },
+  { id: 'ficha', label: 'Resumen', icon: 'file' },
+  { id: 'genealogia', label: 'Familia', icon: 'dna' },
   { id: 'leche', label: 'Leche', icon: 'milk' },
   { id: 'peso', label: 'Peso', icon: 'scale' },
   { id: 'salud', label: 'Salud', icon: 'heart' },
   { id: 'reproduccion', label: 'Reproducción', icon: 'baby' },
   { id: 'historial', label: 'Historial', icon: 'book' },
-  { id: 'medios', label: 'Fotos y videos', icon: 'camera' }
+  { id: 'medios', label: 'Medios', icon: 'camera' }
 ];
 
 const TL_TYPE_LABEL = {
@@ -44,12 +44,15 @@ function kv(k, v) {
 }
 
 function mediaThumb(media) {
+  if (media.type !== 'video' && media.thumb) {
+    return html`<img src="${raw(media.thumb)}" alt="${media.caption || media.name || 'Foto'}" loading="lazy" decoding="async">`;
+  }
   const url = mediaUrl(media);
   if (!url) return html`<div class="animal-photo-empty">${icon(media.type === 'video' ? 'video' : 'camera')}</div>`;
   if (media.type === 'video') {
-    return html`<video src="${raw(url)}" preload="metadata" muted playsinline></video>`;
+    return html`<video src="${raw(url)}" preload="metadata" poster="${raw(media.thumb || '')}" muted playsinline></video>`;
   }
-  return html`<img src="${raw(url)}" alt="${media.caption || media.name || 'Foto'}" loading="lazy">`;
+  return html`<img src="${raw(url)}" alt="${media.caption || media.name || 'Foto'}" loading="lazy" decoding="async">`;
 }
 
 /* ---------------- Pestaña Ficha ---------------- */
@@ -152,19 +155,17 @@ function fichaTab(animal, state) {
           <div class="panel-head"><h3>Marcas y señas <span class="muted">(${(animal.marks || []).length})</span></h3></div>
           <div class="panel-body">
             ${(animal.marks || []).length ? html`
-              <div class="table-wrap">
-                <table class="table">
-                  <thead><tr><th>Tipo</th><th>Detalle</th><th>Notas</th></tr></thead>
-                  <tbody>
-                    ${animal.marks.map((m) => html`
-                      <tr>
-                        <td><span class="chip chip-cyan">${markTypeLabel(m.type)}</span></td>
-                        <td><b>${m.value || '—'}</b></td>
-                        <td class="muted">${m.notes || '—'}</td>
-                      </tr>`)}
-                  </tbody>
-                </table>
-              </div>` : html`<div class="note">Sin marcas registradas. Puedes añadirlas editando la ficha (arete, hierro, tatuaje, señal…).</div>`}
+              <div class="mark-list">
+                ${animal.marks.map((m) => html`
+                  <div class="mark-card">
+                    <div class="mark-card-head">
+                      <span class="chip chip-cyan">${markTypeLabel(m.type)}</span>
+                      <b>${m.value || 'Sin descripción'}</b>
+                    </div>
+                    ${m.notes ? html`<div class="muted">${m.notes}</div>` : ''}
+                    ${m.drawing ? html`<img class="mark-drawing" src="${raw(m.drawing)}" alt="Dibujo de la marca ${m.value || ''}" loading="lazy" decoding="async">` : ''}
+                  </div>`)}
+              </div>` : html`<div class="note">Sin marcas registradas. Puedes añadirlas editando el animal (arete, hierro, tatuaje, señal…).</div>`}
           </div>
         </div>
 
@@ -438,7 +439,7 @@ export async function render(ctx) {
           </div>
           <div class="detail-actions">
             <button type="button" class="btn btn-primary" id="edit-animal">${icon('edit')}Editar ficha</button>
-            <a class="btn btn-ghost" href="${raw(tabHref(animal.id, 'medios'))}">${icon('camera')}Fotos y videos</a>
+            <a class="btn btn-ghost" href="${raw(tabHref(animal.id, 'medios'))}">${icon('camera')}Medios</a>
             <button type="button" class="btn btn-ghost" id="detail-backup">${icon('backup')}Copias</button>
             <button type="button" class="btn btn-danger btn-ghost" id="delete-animal">${icon('trash')}Eliminar</button>
           </div>

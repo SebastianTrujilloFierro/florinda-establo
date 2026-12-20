@@ -15,7 +15,7 @@ export async function render(ctx) {
 
   if (total === 0) {
     return {
-      title: 'Panel',
+      title: 'Inicio',
       subtitle: 'RESUMEN DEL ESTABLO',
       html: html`
         <div class="empty" style="padding:48px 20px">
@@ -111,7 +111,7 @@ export async function render(ctx) {
     .slice(0, 5);
 
   return {
-    title: 'Panel',
+    title: 'Inicio',
     subtitle: 'RESUMEN DEL ESTABLO',
     html: html`
       <div class="page-head">
@@ -142,8 +142,8 @@ export async function render(ctx) {
       <div class="stat-grid" style="margin-bottom:16px">
         <div class="stat green"><div class="stat-icon">${icon('cow')}</div><div><div class="stat-label">Animales activos</div><div class="stat-value">${stats.active ?? active.length}<small>de ${total}</small></div><div class="stat-hint">${stats.females ?? 0} hembras · ${stats.males ?? 0} machos</div></div></div>
         <div class="stat amber"><div class="stat-icon">${icon('milk')}</div><div><div class="stat-label">Leche hoy</div><div class="stat-value">${milkToday.toFixed(1)}<small>L</small></div><div class="stat-hint">${news.days ? `${news.am.toFixed(1)} L mañana · ${news.pm.toFixed(1)} L tarde` : 'Sin ordeños registrados hoy'}</div></div></div>
-        <div class="stat violet"><div class="stat-icon">${icon('baby')}</div><div><div class="stat-label">Preñeces activas</div><div class="stat-value">${pregnancies.length}</div><div class="stat-hint">${soon.length} con parto en ≤45 días</div></div></div>
-        <div class="stat red"><div class="stat-icon">${icon('bell')}</div><div><div class="stat-label">Alertas</div><div class="stat-value">${urgent.length + warn.length}</div><div class="stat-hint">${urgent.length} urgentes · ${warn.length} avisos</div></div></div>
+        <div class="stat violet"><div class="stat-icon">${icon('baby')}</div><div><div class="stat-label">Vacas preñadas</div><div class="stat-value">${pregnancies.length}</div><div class="stat-hint">${soon.length} con parto pronto</div></div></div>
+        <div class="stat red"><div class="stat-icon">${icon('bell')}</div><div><div class="stat-label">Alertas</div><div class="stat-value">${urgent.length + warn.length}</div><div class="stat-hint">${urgent.length} urgente${urgent.length === 1 ? '' : 's'} · ${warn.length} aviso${warn.length === 1 ? '' : 's'}</div></div></div>
       </div>
 
       <div class="split" style="margin-bottom:16px">
@@ -183,12 +183,12 @@ export async function render(ctx) {
 
       <div class="split">
         <div>
-          <div class="section-title">Últimos animales actualizados</div>
+          <div class="section-title">Animales recientes</div>
           <div class="animal-grid" style="margin-bottom:18px">
             ${recent.map((a) => animalCard(a, state))}
           </div>
 
-          <div class="section-title">Terneros y terneras en crecimiento</div>
+          <div class="section-title">Crías en crecimiento</div>
           ${calves.length ? html`
             <div class="table-wrap">
               <table class="table">

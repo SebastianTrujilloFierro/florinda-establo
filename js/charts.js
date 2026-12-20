@@ -48,7 +48,7 @@ export function lineChart(canvas, { labels = [], series = [], yFormat = (v) => M
   if (height) canvas.style.height = `${height}px`;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
-  const pad = { l: 44, r: 12, t: 14, b: 26 };
+  const pad = { l: 44, r: 22, t: 14, b: 26 };
   const all = series.flatMap((s) => s.values || []).filter((v) => Number.isFinite(v));
   if (!all.length || !labels.length) {
     ctx.fillStyle = 'rgba(126,162,162,.8)';
@@ -134,7 +134,7 @@ export function barChart(canvas, { labels = [], data = [], color = '#45f1de', yF
   if (!canvas) return;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
-  const pad = { l: 44, r: 12, t: 14, b: 26 };
+  const pad = { l: 44, r: 22, t: 14, b: 26 };
   const vals = (data || []).map((v) => Number(v) || 0);
   if (!vals.length) {
     ctx.fillStyle = 'rgba(126,162,162,.8)';

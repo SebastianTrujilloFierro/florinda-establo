@@ -184,7 +184,8 @@ export function normalizeAnimal(data = {}) {
     id: m.id || uid('mrk'),
     type: m.type || 'arete',
     value: String(m.value || ''),
-    notes: String(m.notes || '')
+    notes: String(m.notes || ''),
+    drawing: typeof m.drawing === 'string' && m.drawing.startsWith('data:image/') ? m.drawing : ''
   })) : [];
   out.previousOwners = Array.isArray(data.previousOwners) ? data.previousOwners.map((p) => ({
     id: p.id || uid('own'),

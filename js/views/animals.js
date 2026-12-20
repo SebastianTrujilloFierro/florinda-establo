@@ -6,7 +6,8 @@ import {
   createAnimal, validateAnimal, calculateAge, suggestCategory
 } from '../model.js';
 import { html, raw, icon, openModal, toast, debounce, navigate } from '../ui.js';
-import { animalCard, groupMap } from './shared.js';
+import { animalCard, groupMap, coverFor } from './shared.js';
+import { saveMediaFile } from '../media.js';
 import { loadDemoData } from '../db.js';
 
 function normalizeSearch(v) {
@@ -196,10 +197,13 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
 
   const ownerRows = (a.previousOwners || []).map((p) => ownerRowHtml(p)).join('');
   const markRows = (a.marks || []).map((m) => markRowHtml(m)).join('');
+  const existingCover = editing ? coverFor(a, ctx.state) : null;
+  let pendingCover = null;
+  let coverPreviewUrl = '';
 
   function ownerRowHtml(p = {}) {
     return html`
-      <div class="owner-row" style="display:grid;grid-template-columns:1.2fr .8fr .8fr 1.2fr auto;gap:6px;align-items:end;margin-bottom:7px">
+      <div class="owner-row" data-id="${p.id || ''}">
         <div class="field"><label>Nombre</label><input class="input" data-owner-name value="${p.name || ''}" placeholder="Dueño anterior"></div>
         <div class="field"><label>Desde</label><input class="input" type="date" data-owner-from value="${p.from || ''}"></div>
         <div class="field"><label>Hasta</label><input class="input" type="date" data-owner-to value="${p.to || ''}"></div>
@@ -207,18 +211,152 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
         <button type="button" class="btn btn-icon btn-danger" data-remove-row title="Quitar">${icon('close')}</button>
       </div>`;
   }
+
   function markRowHtml(m = {}) {
     return html`
-      <div class="mark-row" style="display:grid;grid-template-columns:.9fr 1.2fr 1.2fr auto;gap:6px;align-items:end;margin-bottom:7px">
+      <div class="mark-row" data-id="${m.id || ''}">
         <div class="field"><label>Tipo</label>
           <select class="select" data-mark-type>
             ${MARK_TYPES.map((t) => html`<option value="${t.id}" ${raw((m.type || 'arete') === t.id ? 'selected' : '')}>${t.label}</option>`)}
           </select>
         </div>
-        <div class="field"><label>Valor / seña</label><input class="input" data-mark-value value="${m.value || ''}" placeholder="Ej.: AR-001, círculo oreja izq."></div>
+        <div class="field"><label>Marca o descripción</label><input class="input" data-mark-value value="${m.value || ''}" placeholder="Ej.: círculo oreja izq."></div>
         <div class="field"><label>Notas</label><input class="input" data-mark-notes value="${m.notes || ''}" placeholder="Opcional"></div>
+        <div class="field mark-draw-field"><label>Dibujo</label>
+          <div class="mark-draw-box">
+            <div class="mark-drawing-preview" data-mark-preview>${m.drawing ? html`<img src="${raw(m.drawing)}" alt="Dibujo de la marca">` : html`<span>Opcional</span>`}</div>
+            <button type="button" class="btn btn-sm btn-ghost" data-draw-mark>${icon('edit')}Dibujar</button>
+          </div>
+        </div>
         <button type="button" class="btn btn-icon btn-danger" data-remove-row title="Quitar">${icon('close')}</button>
       </div>`;
+  }
+
+  function setMarkPreview(row, dataUrl) {
+    row._drawing = dataUrl || '';
+    const box = row.querySelector('[data-mark-preview]');
+    if (!box) return;
+    box.innerHTML = '';
+    if (dataUrl) {
+      const img = document.createElement('img');
+      img.src = dataUrl;
+      img.alt = 'Dibujo de la marca';
+      box.appendChild(img);
+    } else {
+      const span = document.createElement('span');
+      span.textContent = 'Opcional';
+      box.appendChild(span);
+    }
+  }
+
+  function openMarkDrawer(row) {
+    const existing = row._drawing || row.querySelector('[data-mark-preview] img')?.getAttribute('src') || '';
+    const BG = '#fdfbf4';
+    let pad = null;
+    let drawer = null;
+    drawer = openModal({
+      title: 'Dibujar marca o seña',
+      subtitle: 'DIBUJA CON EL DEDO O EL RATÓN',
+      size: 'modal-lg',
+      body: html`
+        <div class="draw-wrap">
+          <div class="draw-toolbar">
+            <span class="grow muted">Dibuja la forma de la marca: arete, hierro, señal o tatuaje.</span>
+            <div class="draw-colors" role="group" aria-label="Color del trazo">
+              <button type="button" class="draw-color active" data-draw-color="#141414" style="background:#141414" title="Negro" aria-label="Negro"></button>
+              <button type="button" class="draw-color" data-draw-color="#b3261e" style="background:#b3261e" title="Rojo" aria-label="Rojo"></button>
+              <button type="button" class="draw-color" data-draw-color="#1d4ed8" style="background:#1d4ed8" title="Azul" aria-label="Azul"></button>
+            </div>
+            <button type="button" class="btn btn-sm btn-ghost" data-draw-clear>${icon('trash')}Limpiar</button>
+            ${existing ? html`<button type="button" class="btn btn-sm btn-ghost" data-draw-remove>${icon('close')}Quitar</button>` : ''}
+          </div>
+          <canvas class="draw-canvas" id="mark-canvas" width="840" height="490"></canvas>
+          <div class="help">Dibuja con el dedo o el ratón. Si te equivocas, toca <b>Limpiar</b> y vuelve a intentarlo.</div>
+        </div>`,
+      actions: [
+        { label: 'Cancelar', class: 'btn-ghost' },
+        {
+          label: 'Guardar dibujo', class: 'btn-primary', icon: 'check',
+          onClick: () => { if (pad) setMarkPreview(row, pad.export()); }
+        }
+      ],
+      onMount: ({ body: bodyEl }) => {
+        const canvas = bodyEl.querySelector('#mark-canvas');
+        const c2d = canvas.getContext('2d');
+        let color = '#141414';
+        let drawing = false;
+        let last = { x: 0, y: 0 };
+        const reset = () => {
+          c2d.fillStyle = BG;
+          c2d.fillRect(0, 0, canvas.width, canvas.height);
+          c2d.lineCap = 'round';
+          c2d.lineJoin = 'round';
+        };
+        reset();
+        if (existing) {
+          const img = new Image();
+          img.onload = () => {
+            const s = Math.min(canvas.width / img.width, canvas.height / img.height);
+            const w = img.width * s;
+            const h = img.height * s;
+            reset();
+            c2d.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+          };
+          img.src = existing;
+        }
+        const pos = (e) => {
+          const r = canvas.getBoundingClientRect();
+          return { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
+        };
+        canvas.addEventListener('pointerdown', (e) => {
+          if (e.button !== undefined && e.button !== 0) return;
+          e.preventDefault();
+          drawing = true;
+          last = pos(e);
+          try { canvas.setPointerCapture(e.pointerId); } catch {}
+          c2d.strokeStyle = color;
+          c2d.fillStyle = color;
+          c2d.lineWidth = 7;
+          c2d.beginPath();
+          c2d.arc(last.x, last.y, 3.5, 0, Math.PI * 2);
+          c2d.fill();
+          c2d.beginPath();
+          c2d.moveTo(last.x, last.y);
+        });
+        canvas.addEventListener('pointermove', (e) => {
+          if (!drawing) return;
+          e.preventDefault();
+          const p = pos(e);
+          c2d.strokeStyle = color;
+          c2d.lineWidth = 7;
+          c2d.beginPath();
+          c2d.moveTo(last.x, last.y);
+          c2d.lineTo(p.x, p.y);
+          c2d.stroke();
+          last = p;
+        });
+        const stop = (e) => {
+          if (!drawing) return;
+          drawing = false;
+          try { canvas.releasePointerCapture(e.pointerId); } catch {}
+        };
+        canvas.addEventListener('pointerup', stop);
+        canvas.addEventListener('pointercancel', stop);
+        canvas.addEventListener('pointerleave', (e) => { if (drawing) stop(e); });
+        bodyEl.querySelectorAll('[data-draw-color]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            color = btn.dataset.drawColor;
+            bodyEl.querySelectorAll('.draw-color').forEach((b) => b.classList.toggle('active', b === btn));
+          });
+        });
+        bodyEl.querySelector('[data-draw-clear]')?.addEventListener('click', reset);
+        bodyEl.querySelector('[data-draw-remove]')?.addEventListener('click', () => {
+          setMarkPreview(row, '');
+          drawer?.close();
+        });
+        pad = { export: () => canvas.toDataURL('image/jpeg', 0.85) };
+      }
+    });
   }
 
   const body = html`
@@ -226,18 +364,31 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
       <div class="form-error hidden" id="animal-error"></div>
       <div class="form-error hidden" id="animal-warnings" style="color:#ffd9a5;border-color:rgba(255,180,84,.3);background:rgba(255,180,84,.07)"></div>
 
-      <div class="section-title" style="margin-top:0">Identidad</div>
+      <div class="section-title" style="margin-top:0">Foto de portada</div>
+      <div class="cover-picker" style="margin-bottom:16px">
+        <div class="cover-preview" id="cover-preview">
+          ${existingCover?.url ? html`<img src="${raw(existingCover.url)}" alt="Portada actual">` : html`${icon('cow')}`}
+        </div>
+        <div class="cover-picker-info">
+          <label class="btn btn-sm" for="f-cover">${icon('camera')}Elegir foto de portada</label>
+          <input class="sr-file" id="f-cover" type="file" accept="image/*">
+          <div class="help">Es la foto que se ve en la lista y en la ficha. Se comprime automáticamente.</div>
+          <div class="help" id="cover-status"></div>
+        </div>
+      </div>
+
+      <div class="section-title">Identidad</div>
       <div class="form-grid cols-3">
         <div class="field">
           <label for="f-name">Nombre</label>
           <input class="input" id="f-name" name="name" maxlength="60" value="${a.name || ''}" placeholder="Ej.: Florinda">
         </div>
         <div class="field">
-          <label for="f-number">Número / numeración</label>
+          <label for="f-number">Número del animal</label>
           <input class="input" id="f-number" name="number" maxlength="30" value="${a.number || ''}" placeholder="Ej.: 001">
         </div>
         <div class="field">
-          <label for="f-tag">Arete / registro</label>
+          <label for="f-tag">Arete o registro</label>
           <input class="input" id="f-tag" name="tag" maxlength="40" value="${a.tag || ''}" placeholder="Ej.: AR-001">
         </div>
         <div class="field">
@@ -354,6 +505,7 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
       </div>
 
       <div class="section-title">Marcas y señas</div>
+      <div class="help" style="margin:-4px 0 9px">Si la marca tiene una forma especial (hierro, señal, tatuaje), toca <b>Dibujar</b> y hazla con el dedo.</div>
       <div id="marks-list">${raw(markRows)}</div>
       <button type="button" class="btn btn-sm btn-ghost" id="add-mark">${icon('plus')}Agregar marca</button>
 
@@ -423,8 +575,9 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
               id: row.dataset.id || undefined,
               type: row.querySelector('[data-mark-type]').value,
               value: row.querySelector('[data-mark-value]').value.trim(),
-              notes: row.querySelector('[data-mark-notes]').value.trim()
-            })).filter((m) => m.value || m.notes)
+              notes: row.querySelector('[data-mark-notes]').value.trim(),
+              drawing: row._drawing || row.querySelector('[data-mark-preview] img')?.getAttribute('src') || ''
+            })).filter((m) => m.value || m.notes || m.drawing)
           };
 
           const check = validateAnimal(payload, { animals: allAnimals });
@@ -436,6 +589,15 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
           }
           try {
             const saved = editing ? await db.saveAnimal(payload) : await db.saveAnimal(createAnimal(payload));
+            if (pendingCover) {
+              try {
+                const rec = await saveMediaFile(pendingCover, saved.id);
+                await db.setCoverMedia(saved.id, rec.id);
+              } catch (coverErr) {
+                console.error(coverErr);
+                toast(coverErr?.message || 'El animal se guardó, pero no se pudo guardar la foto de portada', 'warn', 5000);
+              }
+            }
             toast(editing ? 'Ficha guardada' : 'Animal agregado al establo', 'success');
             if (!editing) {
               await ctx.reloadState();
@@ -494,12 +656,40 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
       bodyEl.querySelector('#add-owner')?.addEventListener('click', () => {
         bodyEl.querySelector('#owners-list').insertAdjacentHTML('beforeend', ownerRowHtml());
       });
+      // Foto de portada
+      const coverInput = bodyEl.querySelector('#f-cover');
+      coverInput?.addEventListener('change', () => {
+        const file = coverInput.files?.[0];
+        if (!file) return;
+        if (!(file.type || '').startsWith('image/') && !/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name || '')) {
+          toast('Elige una foto (JPG, PNG o WebP)', 'warn');
+          coverInput.value = '';
+          return;
+        }
+        pendingCover = file;
+        if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
+        coverPreviewUrl = URL.createObjectURL(file);
+        const preview = bodyEl.querySelector('#cover-preview');
+        preview.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = coverPreviewUrl;
+        img.alt = 'Portada seleccionada';
+        preview.appendChild(img);
+        const status = bodyEl.querySelector('#cover-status');
+        if (status) status.textContent = `Foto lista para guardar: ${file.name}`;
+      });
       // Marcas
       bodyEl.querySelector('#add-mark')?.addEventListener('click', () => {
         bodyEl.querySelector('#marks-list').insertAdjacentHTML('beforeend', markRowHtml());
       });
-      // Quitar filas
+      // Quitar filas / dibujar marca
       bodyEl.addEventListener('click', (e) => {
+        const drawBtn = e.target.closest('[data-draw-mark]');
+        if (drawBtn) {
+          const row = drawBtn.closest('.mark-row');
+          if (row) openMarkDrawer(row);
+          return;
+        }
         const btn = e.target.closest('[data-remove-row]');
         if (btn) btn.closest('.owner-row, .mark-row')?.remove();
       });

@@ -9,7 +9,7 @@ export async function render(ctx) {
   const s = state.settings || {};
   const [est, counts] = await Promise.all([db.storageEstimate(), db.getCounts()]);
   const pct = est.quota ? Math.min(100, Math.round((est.usage / est.quota) * 100)) : 0;
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const standalone = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 
   return {
     title: 'Ajustes',
@@ -91,7 +91,7 @@ export async function render(ctx) {
       </div>
 
       <div class="note" style="margin-top:14px;text-align:center">
-        ${APP_NAME} · Establo v1.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+        ${APP_NAME} · Establo v1.1 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
       </div>`,
     mount(root) {
       root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {

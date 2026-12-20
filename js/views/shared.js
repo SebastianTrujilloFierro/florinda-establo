@@ -17,7 +17,7 @@ export function coverFor(animal, state) {
   let media = animal.coverMediaId ? map.get(animal.coverMediaId) : null;
   if (!media) media = (state.media || []).find((m) => m.animalId === animal.id && m.type === 'photo') || null;
   if (!media) return null;
-  return { media, url: media.thumb || mediaUrl(media) };
+  return { media, url: media.thumb || (media.blob ? mediaUrl(media) : '') };
 }
 
 export function groupPill(group) {
@@ -53,7 +53,7 @@ export function animalCard(animal, state, { search = '' } = {}) {
     <a class="animal-card status-${raw(animal.status || 'active')} ${raw(isBull ? 'is-bull' : '')}" href="#/animal/${raw(animal.id)}" data-search="${raw(search)}" aria-label="${animal.name || 'Animal'} ${animal.number || ''}">
       <div class="animal-photo">
         ${cover
-          ? html`<img src="${raw(cover.url)}" alt="${animal.name || 'Foto de ' + animal.number || 'animal'}" loading="lazy">`
+          ? html`<img src="${raw(cover.url)}" alt="${animal.name || 'Foto de ' + animal.number || 'animal'}" loading="lazy" decoding="async">`
           : html`<div class="animal-photo-empty">${icon('cow')}<span>SIN FOTO</span></div>`}
         ${animal.number ? html`<div class="animal-number">N.º ${animal.number}</div>` : ''}
         <div class="animal-status">${statusChip(animal)}</div>

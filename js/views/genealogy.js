@@ -258,12 +258,12 @@ export async function render(ctx) {
   }
 
   return {
-    title: 'Genealogía',
+    title: 'Familia',
     subtitle: 'ÁRBOLES Y LÍNEAS FAMILIARES',
     html: html`
       <div class="page-head">
         <div>
-          <h2>Genealogía</h2>
+          <h2>Familia</h2>
           <div class="sub">Madres, padres, abuelos, hermanos y descendencia de cada animal.</div>
         </div>
         ${focus ? html`<div class="page-actions"><a class="btn btn-ghost" href="#/genealogy">${icon('arrowLeft')}Ver panorama</a></div>` : ''}
