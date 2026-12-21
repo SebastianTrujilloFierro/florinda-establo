@@ -7,7 +7,7 @@ import {
 } from '../model.js';
 import { html, raw, icon, openModal, toast, debounce, navigate } from '../ui.js';
 import { animalCard, groupMap, coverFor } from './shared.js';
-import { saveMediaFile } from '../media.js';
+import { fileToMediaRecord } from '../media.js';
 import { loadDemoData } from '../db.js';
 
 function normalizeSearch(v) {
@@ -200,6 +200,8 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
   const existingCover = editing ? coverFor(a, ctx.state) : null;
   let pendingCover = null;
   let coverPreviewUrl = '';
+  let saving = false;
+  let savedResult = null;
 
   function ownerRowHtml(p = {}) {
     return html`
@@ -527,12 +529,18 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
         label: editing ? 'Guardar cambios' : 'Crear animal',
         class: 'btn-primary',
         icon: 'check',
+        busyLabel: () => (pendingCover ? 'Guardando foto…' : 'Guardando…'),
         onClick: async () => {
+          if (saving) return false;
+          if (savedResult) return true;
+          saving = true;
           const form = modal.body.querySelector('#animal-form');
           const errEl = modal.body.querySelector('#animal-error');
           const warnEl = modal.body.querySelector('#animal-warnings');
+          try {
           errEl.classList.add('hidden');
           warnEl.classList.add('hidden');
+          form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
 
           const val = (sel) => form.querySelector(sel)?.value?.trim() ?? '';
           const payload = {
@@ -582,36 +590,56 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
 
           const check = validateAnimal(payload, { animals: allAnimals });
           if (check.errors.length) {
+            if (!payload.name && !payload.number) {
+              form.querySelector('#f-name')?.classList.add('is-invalid');
+              form.querySelector('#f-number')?.classList.add('is-invalid');
+            }
+            if (!['F', 'M'].includes(payload.sex)) form.querySelector('#f-sex')?.classList.add('is-invalid');
+            if (!payload.groupId) form.querySelector('#f-group')?.classList.add('is-invalid');
             errEl.innerHTML = check.errors.map((e) => `• ${e}`).join('<br>');
             errEl.classList.remove('hidden');
-            errEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            toast(check.errors[0] || 'Revisa los datos del animal', 'error', 4500);
+            const firstInvalid = form.querySelector('.is-invalid');
+            try { modal.body.scrollTo({ top: 0, behavior: 'smooth' }); } catch { errEl.scrollIntoView({ block: 'nearest' }); }
+            if (firstInvalid) setTimeout(() => { try { firstInvalid.focus({ preventScroll: true }); } catch {} }, 220);
             return false;
           }
+          let coverRecord = null;
+          if (pendingCover) {
+            const coverEl = modal.body.querySelector('#cover-status');
+            if (coverEl) coverEl.textContent = 'Comprimiendo y guardando la foto de portada…';
+            coverRecord = await fileToMediaRecord(pendingCover, payload.id);
+            coverRecord.caption = 'Portada';
+            await db.saveMedia(coverRecord);
+            payload.coverMediaId = coverRecord.id;
+          }
+          let saved;
           try {
-            const saved = editing ? await db.saveAnimal(payload) : await db.saveAnimal(createAnimal(payload));
-            if (pendingCover) {
-              try {
-                const rec = await saveMediaFile(pendingCover, saved.id);
-                await db.setCoverMedia(saved.id, rec.id);
-              } catch (coverErr) {
-                console.error(coverErr);
-                toast(coverErr?.message || 'El animal se guardó, pero no se pudo guardar la foto de portada', 'warn', 5000);
-              }
-            }
-            toast(editing ? 'Ficha guardada' : 'Animal agregado al establo', 'success');
-            if (!editing) {
-              await ctx.reloadState();
-              ctx.navigate(`#/animal/${saved.id}`);
-            } else {
-              await ctx.refresh();
-            }
-            if (check.warnings.length) toast(check.warnings[0], 'warn', 4500);
-            return true;
+            saved = editing ? await db.saveAnimal(payload) : await db.saveAnimal(createAnimal(payload));
+          } catch (saveErr) {
+            if (coverRecord) { try { await db.deleteMedia(coverRecord.id); } catch { /* limpia después */ } }
+            throw saveErr;
+          }
+          savedResult = saved;
+          toast(editing ? 'Ficha guardada' : 'Animal agregado al establo', 'success');
+          if (!editing) {
+            await ctx.reloadState();
+            ctx.navigate(`#/animal/${saved.id}`);
+          } else {
+            await ctx.refresh();
+          }
+          if (check.warnings.length) toast(check.warnings[0], 'warn', 4500);
+          return true;
           } catch (e) {
             console.error(e);
-            errEl.textContent = e?.message || 'No se pudo guardar el animal.';
+            const msg = e?.message || 'No se pudo guardar el animal.';
+            errEl.textContent = msg;
             errEl.classList.remove('hidden');
+            toast(msg, 'error', 4500);
+            try { modal.body.scrollTo({ top: 0, behavior: 'smooth' }); } catch { errEl.scrollIntoView({ block: 'nearest' }); }
             return false;
+          } finally {
+            saving = false;
           }
         }
       }
@@ -692,6 +720,10 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
         }
         const btn = e.target.closest('[data-remove-row]');
         if (btn) btn.closest('.owner-row, .mark-row')?.remove();
+      });
+      // Quitar resaltado de error al corregir un campo
+      form?.addEventListener('input', (e) => {
+        if (e.target?.classList) e.target.classList.remove('is-invalid');
       });
       // Enter no debe enviar el formulario
       form?.addEventListener('submit', (e) => {

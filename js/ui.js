@@ -146,6 +146,7 @@ export function openModal({ title = '', subtitle = '', body = '', size = '', act
   document.body.style.overflow = 'hidden';
 
   let closed = false;
+  let busy = false;
   const close = (result) => {
     if (closed) return;
     closed = true;
@@ -155,25 +156,53 @@ export function openModal({ title = '', subtitle = '', body = '', size = '', act
     if (typeof backdrop.__onClose === 'function') backdrop.__onClose(result);
   };
   const onKey = (e) => {
-    if (e.key === 'Escape' && dismissible) close();
+    if (e.key === 'Escape' && dismissible && !busy) close();
   };
   document.addEventListener('keydown', onKey);
 
   backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop && dismissible) close();
+    if (e.target === backdrop && dismissible && !busy) close();
   });
-  backdrop.querySelectorAll('[data-modal-close]').forEach((b) => b.addEventListener('click', () => close()));
+  const closeBtns = Array.from(backdrop.querySelectorAll('[data-modal-close]'));
+  closeBtns.forEach((b) => b.addEventListener('click', () => { if (!busy) close(); }));
 
   if (actions) {
-    backdrop.querySelectorAll('[data-modal-action]').forEach((btn) => {
+    const actionBtns = Array.from(backdrop.querySelectorAll('[data-modal-action]'));
+    actionBtns.forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (busy) return;
         const action = actions[Number(btn.dataset.modalAction)];
         if (!action) return;
-        if (typeof action.onClick === 'function') {
-          const keep = await action.onClick({ close, modal: backdrop, button: btn });
-          if (keep === false) return;
+        if (typeof action.onClick !== 'function') {
+          if (action.close !== false) close();
+          return;
         }
-        if (action.close !== false) close();
+        busy = true;
+        const originalHtml = btn.innerHTML;
+        const label = typeof action.busyLabel === 'function' ? action.busyLabel() : (action.busyLabel || 'Guardando…');
+        actionBtns.forEach((b) => { b.disabled = true; b.classList.add('is-busy'); });
+        closeBtns.forEach((b) => { b.disabled = true; });
+        btn.classList.add('is-working');
+        btn.setAttribute('aria-busy', 'true');
+        btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span>${esc(label)}`;
+        const restore = () => {
+          busy = false;
+          if (closed || !backdrop.isConnected) return;
+          actionBtns.forEach((b) => { b.disabled = false; b.classList.remove('is-busy', 'is-working'); });
+          closeBtns.forEach((b) => { b.disabled = false; });
+          btn.removeAttribute('aria-busy');
+          btn.innerHTML = originalHtml;
+        };
+        try {
+          const keep = await action.onClick({ close, modal: backdrop, button: btn });
+          if (keep === false) { restore(); return; }
+          if (action.close !== false) close();
+          else restore();
+        } catch (err) {
+          console.error(err);
+          toast(err?.message || 'No se pudo completar la acción. Inténtalo otra vez.', 'error');
+          restore();
+        }
       });
     });
   }

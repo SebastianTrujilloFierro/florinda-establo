@@ -2,7 +2,89 @@
 
 import * as db from '../db.js';
 import { APP_NAME, SCHEMA_VERSION } from '../model.js';
-import { html, icon, toast, confirmDialog, confirmTyped, fmtBytes } from '../ui.js';
+import { html, icon, toast, confirmDialog, confirmTyped, fmtBytes, openModal } from '../ui.js';
+
+async function photoHash(blob) {
+  try {
+    if (blob && globalThis.crypto?.subtle) {
+      const buf = await blob.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch { /* usa respaldo abajo */ }
+  return `${blob?.size || 0}:${blob?.type || ''}`;
+}
+
+async function findDuplicatePhotos() {
+  const [media, animals] = await Promise.all([db.listMedia(), db.listAnimals()]);
+  const animalMap = new Map(animals.map((a) => [a.id, a]));
+  const photos = media.filter((m) => m.type === 'photo');
+  const buckets = new Map();
+  for (const m of photos) {
+    const hash = await photoHash(m.blob);
+    const key = `${m.animalId || 'sin-animal'}|${hash}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(m);
+  }
+  const groups = [];
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const animal = animalMap.get(list[0].animalId);
+    const sorted = [...list].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    const keep = sorted.find((m) => animal && m.id === animal.coverMediaId) || sorted[0];
+    const extras = sorted.filter((m) => m.id !== keep.id);
+    groups.push({
+      animalName: animal?.name || (animal?.number ? `N.º ${animal.number}` : 'Animal sin nombre'),
+      keep,
+      extras
+    });
+  }
+  return groups;
+}
+
+function openDuplicatesModal(groups, ctx) {
+  const extras = groups.flatMap((g) => g.extras);
+  const totalBytes = extras.reduce((sum, m) => sum + (Number(m.size) || 0), 0);
+  openModal({
+    title: 'Fotos duplicadas',
+    subtitle: 'MANTENIMIENTO',
+    size: 'modal-lg',
+    body: html`
+      <div class="callout info" style="margin-bottom:12px">${icon('info')}<div>Se encontraron <b>${extras.length}</b> fotos repetidas (${fmtBytes(totalBytes)}). Se conservará una copia de cada una y la portada actual del animal.</div></div>
+      <div class="mark-list">
+        ${groups.map((g) => html`
+          <div class="mark-card">
+            <div class="mark-card-head">
+              <span class="chip chip-amber">${g.extras.length} repetida${g.extras.length === 1 ? '' : 's'}</span>
+              <b>${g.animalName}</b>
+            </div>
+            <div class="muted">Se borrarán las fotos repetidas y quedará una sola.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px">
+              ${g.extras.map((m) => html`<div style="width:76px">
+                ${m.thumb ? html`<img src="${m.thumb}" alt="Foto repetida" style="width:76px;height:58px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:#fff;display:block">` : html`<div class="mark-drawing-preview">${icon('camera')}</div>`}
+                <div class="muted" style="font-size:10px;margin-top:3px">${fmtBytes(Number(m.size) || 0)}</div>
+              </div>`)}
+            </div>
+          </div>`)}
+      </div>`,
+    actions: [
+      { label: 'Cancelar', class: 'btn-ghost' },
+      {
+        label: `Eliminar ${extras.length} duplicada${extras.length === 1 ? '' : 's'}`,
+        class: 'btn-danger',
+        icon: 'trash',
+        busyLabel: 'Limpiando fotos…',
+        onClick: async () => {
+          for (const m of extras) await db.deleteMedia(m.id);
+          toast(`Se eliminaron ${extras.length} foto${extras.length === 1 ? '' : 's'} duplicada${extras.length === 1 ? '' : 's'}`, 'success');
+          await ctx.reloadState();
+          await ctx.refresh();
+          return true;
+        }
+      }
+    ]
+  });
+}
 
 export async function render(ctx) {
   const { state } = ctx;
@@ -71,6 +153,14 @@ export async function render(ctx) {
               <div class="note" style="margin-top:8px">Los datos viven en la base local del navegador (IndexedDB). Si borras los datos del navegador sin haber exportado una copia, se pierden. Exporta desde <a href="#/backup">Copias</a>.</div>
             </div>
           </div>
+
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head"><h3>${icon('camera')}Fotos duplicadas</h3></div>
+            <div class="panel-body">
+              <p class="note" style="margin-top:0">Busca fotos repetidas del mismo animal y borra las sobrantes para liberar espacio. Siempre conserva una copia y la portada actual.</p>
+              <button type="button" class="btn" id="check-duplicates">${icon('search')}Revisar fotos duplicadas</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -91,7 +181,7 @@ export async function render(ctx) {
       </div>
 
       <div class="note" style="margin-top:14px;text-align:center">
-        ${APP_NAME} · Establo v1.1 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+        ${APP_NAME} · Establo v1.1.1 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
       </div>`,
     mount(root) {
       root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {
@@ -132,6 +222,28 @@ export async function render(ctx) {
         } catch (err) {
           toast(err?.message || 'No se pudieron cargar los datos de ejemplo', 'error');
           btn.disabled = false;
+        }
+      });
+
+      root.querySelector('#check-duplicates')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = `${icon('refresh')}Revisando fotos…`;
+        try {
+          const groups = await findDuplicatePhotos();
+          btn.disabled = false;
+          btn.innerHTML = original;
+          if (!groups.length) {
+            toast('No se encontraron fotos duplicadas. Todo limpio.', 'success');
+            return;
+          }
+          openDuplicatesModal(groups, ctx);
+        } catch (err) {
+          console.error(err);
+          btn.disabled = false;
+          btn.innerHTML = original;
+          toast(err?.message || 'No se pudieron revisar las fotos', 'error');
         }
       });
 

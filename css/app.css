@@ -1506,3 +1506,16 @@ img, video, canvas { max-width: 100%; }
   .mark-row .field.mark-draw-field { grid-column: 1 / 2; }
   .mark-row [data-remove-row] { grid-column: 2 / 3; align-self: end; justify-self: end; }
 }
+/* Botones ocupados y validación visible (1.1.1) */
+.btn-spinner {
+  width: 14px; height: 14px; flex: none; display: inline-block; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: currentColor;
+  animation: btnspin 0.7s linear infinite;
+}
+.btn-primary .btn-spinner { border-color: rgba(3, 17, 20, 0.28); border-top-color: #031114; }
+@keyframes btnspin { to { transform: rotate(360deg); } }
+.btn.is-busy { pointer-events: none; }
+.input.is-invalid, .select.is-invalid, .textarea.is-invalid {
+  border-color: var(--red) !important;
+  box-shadow: 0 0 0 2px rgba(255, 97, 112, 0.18);
+}
