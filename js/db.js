@@ -104,7 +104,7 @@ export async function getSettings() {
 
 export async function saveSettings(patch = {}) {
   const current = await getSettings();
-  const next = normalizeSettings({ ...current, ...patch });
+  const next = normalizeSettings({ ...current, ...patch, updatedAt: nowISO() });
   await putOne('settings', { key: 'app', data: next });
   return next;
 }
@@ -115,7 +115,7 @@ export async function listGroups() {
 }
 
 export async function saveGroup(data) {
-  const group = normalizeGroup(data);
+  const group = normalizeGroup({ ...data, updatedAt: nowISO() });
   await putOne('groups', group);
   return group;
 }
@@ -239,68 +239,127 @@ export async function exportRawData() {
   return { settings, groups, animals, media };
 }
 
+async function commitImport({ settings, groups, animals, media, clearFirst = false }) {
+  const db = await openDB();
+  const tx = db.transaction(['settings', 'groups', 'animals', 'media'], 'readwrite');
+  const settingsStore = tx.objectStore('settings');
+  const groupsStore = tx.objectStore('groups');
+  const animalsStore = tx.objectStore('animals');
+  const mediaStore = tx.objectStore('media');
+  if (clearFirst) {
+    groupsStore.clear();
+    animalsStore.clear();
+    mediaStore.clear();
+  }
+  if (settings) settingsStore.put({ key: 'app', data: settings });
+  for (const g of groups) groupsStore.put(g);
+  for (const a of animals) animalsStore.put(a);
+  for (const m of media) mediaStore.put(m);
+  await txDone(tx);
+}
+
 export async function importRawData(data, { mode = 'merge' } = {}) {
+  const incomingGroups = (data.groups || []).map(normalizeGroup);
+  const incomingAnimals = (data.animals || []).map(normalizeAnimal);
+  const incomingMedia = (data.media || []).filter((m) => m?.id && m?.blob);
+
   if (mode === 'replace') {
-    await Promise.all([clearStore('groups'), clearStore('animals'), clearStore('media')]);
-    await putMany('groups', (data.groups || []).map(normalizeGroup));
-    await putMany('animals', (data.animals || []).map(normalizeAnimal));
-    await putMany('media', data.media || []);
     const settings = normalizeSettings(data.settings || {});
-    await putOne('settings', { key: 'app', data: settings });
-    return { groups: data.groups?.length || 0, animals: data.animals?.length || 0, media: data.media?.length || 0, settings: 1 };
+    await commitImport({
+      settings,
+      groups: incomingGroups,
+      animals: incomingAnimals,
+      media: incomingMedia,
+      clearFirst: true
+    });
+    return {
+      groups: incomingGroups.length,
+      animals: incomingAnimals.length,
+      media: incomingMedia.length,
+      settings: 1,
+      added: 0,
+      updated: 0,
+      skipped: 0,
+      replaced: true,
+      groupsAdded: incomingGroups.length,
+      animalsAdded: incomingAnimals.length,
+      mediaAdded: incomingMedia.length
+    };
   }
 
   // Fusionar: gana el updatedAt más reciente; si no existe, se agrega.
-  const [curGroups, curAnimals, curMedia] = await Promise.all([listGroups(), listAnimals(), listMedia()]);
+  const [curGroups, curAnimals, curMedia, curSettings] = await Promise.all([
+    listGroups(), listAnimals(), listMedia(), getSettings()
+  ]);
   const gMap = new Map(curGroups.map((g) => [g.id, g]));
-  let gAdded = 0, gUpdated = 0;
-  for (const raw of data.groups || []) {
-    const inc = normalizeGroup(raw);
+  let gAdded = 0, gUpdated = 0, gSkipped = 0;
+  for (const inc of incomingGroups) {
     const cur = gMap.get(inc.id);
     if (!cur) { gMap.set(inc.id, inc); gAdded++; }
-    else if (String(inc.updatedAt || '') > String(cur.updatedAt || '')) {
+    else if (Date.parse(inc.updatedAt || '') > Date.parse(cur.updatedAt || '')) {
       gMap.set(inc.id, { ...inc, createdAt: cur.createdAt || inc.createdAt });
       gUpdated++;
-    }
+    } else gSkipped++;
   }
 
   const aMap = new Map(curAnimals.map((a) => [a.id, a]));
-  let aAdded = 0, aUpdated = 0;
-  for (const raw of data.animals || []) {
-    const inc = normalizeAnimal(raw);
+  let aAdded = 0, aUpdated = 0, aSkipped = 0;
+  for (const inc of incomingAnimals) {
     const cur = aMap.get(inc.id);
     if (!cur) { aMap.set(inc.id, inc); aAdded++; }
-    else if (String(inc.updatedAt || '') > String(cur.updatedAt || '')) {
+    else if (Date.parse(inc.updatedAt || '') > Date.parse(cur.updatedAt || '')) {
       aMap.set(inc.id, { ...inc, createdAt: cur.createdAt || inc.createdAt });
       aUpdated++;
-    }
+    } else aSkipped++;
   }
 
   const mMap = new Map(curMedia.map((m) => [m.id, m]));
   let mAdded = 0;
-  for (const raw of data.media || []) {
-    if (!raw?.id || !raw.blob) continue;
-    if (!mMap.has(raw.id)) { mMap.set(raw.id, raw); mAdded++; }
+  for (const inc of incomingMedia) {
+    if (!mMap.has(inc.id)) { mMap.set(inc.id, inc); mAdded++; }
   }
 
   // Asegurar que los grupos referenciados existan
   for (const a of aMap.values()) {
     if (a.groupId && !gMap.has(a.groupId)) {
-      gMap.set(a.groupId, normalizeGroup({ id: a.groupId, name: 'Grupo importado', color: '#69b7ff' }));
+      gMap.set(a.groupId, normalizeGroup({
+        id: a.groupId,
+        name: 'Grupo importado',
+        color: '#69b7ff',
+        createdAt: nowISO(),
+        updatedAt: nowISO()
+      }));
     }
   }
   if (!gMap.size) defaultGroups().forEach((g) => gMap.set(g.id, g));
 
-  await Promise.all([clearStore('groups'), clearStore('animals'), clearStore('media')]);
-  await putMany('groups', Array.from(gMap.values()));
-  await putMany('animals', Array.from(aMap.values()));
-  await putMany('media', Array.from(mMap.values()));
-
-  const curSettings = await getSettings();
-  if (data.settings && String(data.settings.updatedAt || '') > String(curSettings.updatedAt || '')) {
-    await putOne('settings', { key: 'app', data: normalizeSettings(data.settings) });
+  let nextSettings = null;
+  if (data.settings) {
+    const inc = normalizeSettings(data.settings);
+    if (Date.parse(inc.updatedAt || '') > Date.parse(curSettings.updatedAt || '')) nextSettings = inc;
   }
-  return { groups: gAdded + gUpdated, animals: aAdded + aUpdated, media: mAdded };
+
+  await commitImport({
+    settings: nextSettings,
+    groups: Array.from(gMap.values()),
+    animals: Array.from(aMap.values()),
+    media: Array.from(mMap.values()),
+    clearFirst: false
+  });
+
+  const added = gAdded + aAdded + mAdded;
+  const updated = gUpdated + aUpdated;
+  const skipped = gSkipped + aSkipped;
+  return {
+    groups: gAdded + gUpdated,
+    animals: aAdded + aUpdated,
+    media: mAdded,
+    settings: nextSettings ? 1 : 0,
+    added, updated, skipped,
+    groupsAdded: gAdded, groupsUpdated: gUpdated,
+    animalsAdded: aAdded, animalsUpdated: aUpdated,
+    mediaAdded: mAdded
+  };
 }
 
 /* ---------------- Arranque / demo ---------------- */

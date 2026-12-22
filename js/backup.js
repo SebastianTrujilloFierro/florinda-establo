@@ -2,7 +2,7 @@
 
 import {
   BACKUP_FORMAT, SCHEMA_VERSION, APP_NAME, normalizeAnimal, normalizeGroup, normalizeSettings,
-  categoryLabel, statusLabel, markTypeLabel, healthTypeInfo, reproTypeInfo, formatAge, milkByDate, milkTotals
+  categoryLabel, statusLabel, markTypeLabel, markPlaceLabel, healthTypeInfo, reproTypeInfo, formatAge, milkByDate, milkTotals
 } from './model.js';
 import { blobToBase64, base64ToBlob, downloadBlob, fileTimestamp, formatBytes } from './utils.js';
 import * as db from './db.js';
@@ -43,8 +43,10 @@ export function validateBackup(input) {
   const errors = [];
   let backup = input;
   if (typeof input === 'string') {
-    try { backup = JSON.parse(input); }
-    catch { return { ok: false, errors: ['El archivo no contiene JSON válido.'], summary: null }; }
+    const text = input.replace(/^\uFEFF/, '').trim();
+    if (!text) return { ok: false, errors: ['El archivo está vacío.'], summary: null };
+    try { backup = JSON.parse(text); }
+    catch { return { ok: false, errors: ['El archivo no contiene JSON válido. Asegúrate de elegir la copia .ganado.json completa.'], summary: null }; }
   }
   if (!backup || typeof backup !== 'object') {
     return { ok: false, errors: ['El archivo está vacío o no es una copia de Florinda.'], summary: null };
@@ -176,11 +178,67 @@ export async function exportBackupFile() {
     downloadBlob(filename, new Blob([json], { type: 'application/json' }));
   }
   await db.saveSettings({ lastBackupAt: new Date().toISOString() });
-  return { filename, size, backup, native: isNativePlatform() };
+  return { filename, size, backup, native: isNativePlatform(), method: isNativePlatform() ? 'share' : 'download' };
+}
+
+/**
+ * Guarda la copia en la nube (Google Drive u otra app) usando el selector del sistema.
+ * No usa credenciales de Google: abre el menú de compartir/guardar del dispositivo.
+ * Si el navegador no permite compartir archivos, descarga el archivo y devuelve method=download.
+ */
+export async function saveBackupToCloudFile() {
+  const { json, filename, size, backup } = await createBackupFile();
+  const blob = new Blob([json], { type: 'application/json' });
+
+  if (isNativePlatform()) {
+    await saveNativeFile(filename, json);
+    await db.saveSettings({ lastBackupAt: new Date().toISOString() });
+    return { filename, size, backup, native: true, method: 'share' };
+  }
+
+  const file = new File([blob], filename, { type: 'application/json' });
+  let canShareFiles = false;
+  try {
+    canShareFiles = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+  } catch { canShareFiles = false; }
+  if (canShareFiles) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: filename,
+        text: 'Copia de seguridad de Florinda · Establo'
+      });
+      await db.saveSettings({ lastBackupAt: new Date().toISOString() });
+      return { filename, size, backup, native: false, method: 'share' };
+    } catch (err) {
+      if (err?.name === 'AbortError') return { filename, size, backup, native: false, method: 'cancelled' };
+      // Si falla el share con archivos, se descarga para que el usuario lo suba a Drive.
+    }
+  }
+
+  downloadBlob(filename, blob);
+  await db.saveSettings({ lastBackupAt: new Date().toISOString() });
+  return { filename, size, backup, native: false, method: 'download' };
 }
 
 export async function readBackupFromFile(file) {
-  const text = await file.text();
+  if (!file) return { ok: false, errors: ['No se seleccionó ningún archivo.'], summary: null };
+  let text = '';
+  if (typeof file.text === 'function') {
+    try { text = await file.text(); } catch { text = ''; }
+  }
+  if (!text) {
+    text = await new Promise((resolve, reject) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('No se pudo leer el archivo. Intenta copiarlo de nuevo a Descargas o Memoria interna.'));
+        reader.readAsText(file);
+      } catch {
+        reject(new Error('No se pudo leer el archivo. Intenta copiarlo de nuevo a Descargas o Memoria interna.'));
+      }
+    });
+  }
   return validateBackup(text);
 }
 
@@ -202,11 +260,22 @@ function animalLookup(animals = []) {
   return (id) => (id ? map.get(id)?.name || map.get(id)?.number || '' : '');
 }
 
+export function sortAnimalsByGroup(animals = [], groups = []) {
+  const order = new Map((groups || []).map((g, i) => [g.id, Number.isFinite(Number(g.order)) ? Number(g.order) : i]));
+  return [...(animals || [])].sort((a, b) => {
+    const ga = order.has(a.groupId) ? order.get(a.groupId) : Number.MAX_SAFE_INTEGER;
+    const gb = order.has(b.groupId) ? order.get(b.groupId) : Number.MAX_SAFE_INTEGER;
+    if (ga !== gb) return ga - gb;
+    return String(a.name || a.number || '').localeCompare(String(b.name || b.number || ''), 'es', { numeric: true });
+  });
+}
+
 export function animalsCSV(animals = [], groups = []) {
+  const sortedAnimals = sortAnimalsByGroup(animals, groups);
   const gMap = new Map(groups.map((g) => [g.id, g.name]));
   const nameOf = animalLookup(animals);
   const headers = ['Grupo', 'Nombre', 'Numero', 'Arete', 'Raza', 'Sexo', 'Categoria', 'Color', 'Fecha nacimiento', 'Edad', 'Estado', 'Dueno', 'Duenos anteriores', 'Madre', 'Padre', 'Marcas', 'Notas', 'Litros totales'];
-  const rows = animals.map((a) => [
+  const rows = sortedAnimals.map((a) => [
     gMap.get(a.groupId) || '',
     a.name, a.number, a.tag, a.breed,
     a.sex === 'M' ? 'Macho' : 'Hembra',
@@ -216,7 +285,7 @@ export function animalsCSV(animals = [], groups = []) {
     (a.previousOwners || []).map((p) => `${p.name || '?'}${p.from || p.to ? ` (${p.from || '?'} a ${p.to || '?'})` : ''}`).join(' | '),
     a.motherId ? nameOf(a.motherId) : (a.externalMother || ''),
     a.fatherId ? nameOf(a.fatherId) : (a.externalFather || ''),
-    (a.marks || []).map((m) => `${markTypeLabel(m.type)}: ${m.value}`).join(' | '),
+    (a.marks || []).map((m) => `${markPlaceLabel(m.place)} · ${markTypeLabel(m.type)}: ${m.value}`).join(' | '),
     a.notes,
     milkTotals(a.milk?.records || []).total.toFixed(2)
   ]);

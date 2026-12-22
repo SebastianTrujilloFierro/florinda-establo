@@ -2,8 +2,8 @@
 
 import * as db from '../db.js';
 import {
-  CATEGORIES, STATUSES, MARK_TYPES, HORN_OPTIONS, DEFAULT_GROUP_IDS,
-  createAnimal, validateAnimal, calculateAge, suggestCategory
+  CATEGORIES, STATUSES, MARK_TYPES, MARK_PLACES, HORN_OPTIONS, DEFAULT_GROUP_IDS,
+  createAnimal, validateAnimal, calculateAge, suggestCategory, markPlaceLabel
 } from '../model.js';
 import { html, raw, icon, openModal, toast, debounce, navigate } from '../ui.js';
 import { animalCard, groupMap, coverFor } from './shared.js';
@@ -17,7 +17,7 @@ function normalizeSearch(v) {
 function searchBlob(a) {
   return normalizeSearch([
     a.name, a.number, a.tag, a.breed, a.owner, a.color, a.category,
-    ...(a.marks || []).map((m) => `${m.value} ${m.notes}`),
+    ...(a.marks || []).map((m) => `${m.value} ${m.notes} ${markPlaceLabel(m.place)}`),
     ...(a.previousOwners || []).map((p) => p.name),
     a.notes
   ].join(' '));
@@ -228,6 +228,12 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
             ${MARK_TYPES.map((t) => html`<option value="${t.id}" ${raw((m.type || 'arete') === t.id ? 'selected' : '')}>${t.label}</option>`)}
           </select>
         </div>
+        <div class="field"><label>Ubicación en el cuerpo</label>
+          <select class="select" data-mark-place>
+            <option value="" ${raw(!m.place ? 'selected' : '')}>Sin ubicación</option>
+            ${MARK_PLACES.map((p) => html`<option value="${p.id}" ${raw(m.place === p.id ? 'selected' : '')}>${p.label}</option>`)}
+          </select>
+        </div>
         <div class="field"><label>Marca o descripción</label><input class="input" data-mark-value value="${m.value || ''}" placeholder="Ej.: círculo oreja izq."></div>
         <div class="field"><label>Notas</label><input class="input" data-mark-notes value="${m.notes || ''}" placeholder="Opcional"></div>
         <div class="field mark-draw-field"><label>Dibujo</label>
@@ -278,7 +284,7 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
             <button type="button" class="btn btn-sm btn-ghost" data-draw-clear>${icon('trash')}Limpiar</button>
             ${existing ? html`<button type="button" class="btn btn-sm btn-ghost" data-draw-remove>${icon('close')}Quitar</button>` : ''}
           </div>
-          <canvas class="draw-canvas" id="mark-canvas" width="840" height="490"></canvas>
+          <canvas class="draw-canvas" id="mark-canvas" width="720" height="420"></canvas>
           <div class="help">Dibuja con el dedo o el ratón. Si te equivocas, toca <b>Limpiar</b> y vuelve a intentarlo.</div>
         </div>`,
       actions: [
@@ -362,7 +368,16 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
           setMarkPreview(row, '');
           drawer?.close();
         });
-        pad = { export: () => canvas.toDataURL('image/jpeg', 0.85) };
+        pad = {
+          export: () => {
+            // WebP pesa bastante menos; si el navegador no lo soporta, JPEG.
+            try {
+              const webp = canvas.toDataURL('image/webp', 0.72);
+              if (webp.startsWith('data:image/webp')) return webp;
+            } catch {}
+            return canvas.toDataURL('image/jpeg', 0.78);
+          }
+        };
       }
     });
   }
@@ -588,6 +603,7 @@ export function openAnimalForm(animal, ctx, { presetGroup } = {}) {
             marks: Array.from(modal.body.querySelectorAll('#marks-list .mark-row')).map((row) => ({
               id: row.dataset.id || undefined,
               type: row.querySelector('[data-mark-type]').value,
+              place: row.querySelector('[data-mark-place]')?.value || '',
               value: row.querySelector('[data-mark-value]').value.trim(),
               notes: row.querySelector('[data-mark-notes]').value.trim(),
               drawing: row._drawing || row.querySelector('[data-mark-preview] img')?.getAttribute('src') || ''

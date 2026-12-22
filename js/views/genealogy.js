@@ -277,7 +277,7 @@ export async function render(ctx) {
       </div>
 
       ${focus ? '' : raw(selection)}
-      ${focus ? '' : '<div style="height:14px"></div>'}
+      ${focus ? '' : html`<div class="gen-spacer" aria-hidden="true"></div>`}
       ${bodyHtml}`,
     mount(root) {
       root.querySelector('#gen-focus')?.addEventListener('change', (e) => {

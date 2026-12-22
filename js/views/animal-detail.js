@@ -2,7 +2,7 @@
 
 import * as db from '../db.js';
 import {
-  categoryLabel, statusInfo, calculateAge, formatAge, markTypeLabel,
+  categoryLabel, statusInfo, calculateAge, formatAge, markTypeLabel, markPlaceLabel, sortMarks,
   healthTypeInfo, milkTotals, latestWeight, weightStats, healthWithdrawals, activePregnancy,
   latestCalving, childrenOf, parentOf, buildTimeline
 } from '../model.js';
@@ -74,6 +74,13 @@ function fichaTab(animal, state) {
   const photos = mediaList.filter((m) => m.type === 'photo');
   const coverId = animal.coverMediaId || photos[0]?.id || '';
   const preview = [...mediaList].sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).slice(0, 4);
+
+  const markGroups = [];
+  for (const m of sortMarks(animal.marks || [])) {
+    let g = markGroups.find((x) => x.place === (m.place || ''));
+    if (!g) { g = { place: m.place || '', items: [] }; markGroups.push(g); }
+    g.items.push(m);
+  }
 
   const purchase = animal.purchase || {};
   const purchaseText = [purchase.date ? fmtDate(purchase.date) : '', purchase.seller, purchase.price ? `${purchase.price} ${purchase.currency || state.settings?.currency || ''}` : ''].filter(Boolean).join(' · ');
@@ -155,17 +162,22 @@ function fichaTab(animal, state) {
           <div class="panel-head"><h3>Marcas y señas <span class="muted">(${(animal.marks || []).length})</span></h3></div>
           <div class="panel-body">
             ${(animal.marks || []).length ? html`
-              <div class="mark-list">
-                ${animal.marks.map((m) => html`
-                  <div class="mark-card">
-                    <div class="mark-card-head">
-                      <span class="chip chip-cyan">${markTypeLabel(m.type)}</span>
-                      <b>${m.value || 'Sin descripción'}</b>
-                    </div>
-                    ${m.notes ? html`<div class="muted">${m.notes}</div>` : ''}
-                    ${m.drawing ? html`<img class="mark-drawing" src="${raw(m.drawing)}" alt="Dibujo de la marca ${m.value || ''}" loading="lazy" decoding="async">` : ''}
-                  </div>`)}
-              </div>` : html`<div class="note">Sin marcas registradas. Puedes añadirlas editando el animal (arete, hierro, tatuaje, señal…).</div>`}
+              ${markGroups.map((g) => html`
+                <div class="mark-place-block">
+                  <div class="mark-place-title">${icon('pin')}<span>${markPlaceLabel(g.place)}</span><span class="muted">(${g.items.length})</span></div>
+                  <div class="mark-list">
+                    ${g.items.map((m) => html`
+                      <div class="mark-card">
+                        <div class="mark-card-head">
+                          <span class="chip chip-cyan">${markTypeLabel(m.type)}</span>
+                          <b>${m.value || 'Sin descripción'}</b>
+                        </div>
+                        ${m.notes ? html`<div class="muted">${m.notes}</div>` : ''}
+                        ${m.drawing ? html`<button type="button" class="mark-drawing-btn" data-zoom-mark="${m.id}" title="Toca para ampliar el dibujo" aria-label="Ampliar dibujo de la marca ${m.value || ''}"><img class="mark-drawing" src="${raw(m.drawing)}" alt="Dibujo de la marca ${m.value || ''}" loading="lazy" decoding="async"><span class="mark-zoom-hint">${icon('search')}Ampliar</span></button>` : ''}
+                      </div>`)}
+                  </div>
+                </div>`)}
+              ` : html`<div class="note">Sin marcas registradas. Puedes añadirlas editando el animal (arete, hierro, tatuaje, señal…).</div>`}
           </div>
         </div>
 
@@ -479,6 +491,23 @@ export async function render(ctx) {
         } catch (err) {
           toast(err?.message || 'No se pudo eliminar el animal', 'error');
         }
+      });
+
+      root.addEventListener('click', (e) => {
+        const btn = e.target.closest?.('[data-zoom-mark]');
+        if (!btn) return;
+        const mark = (animal.marks || []).find((m) => m.id === btn.dataset.zoomMark);
+        if (!mark?.drawing) return;
+        openModal({
+          title: mark.value || markTypeLabel(mark.type),
+          subtitle: `MARCA · ${markPlaceLabel(mark.place).toUpperCase()}`,
+          size: 'modal-lg',
+          body: html`
+            <div class="mark-zoom-wrap">
+              <img class="mark-zoom-img" src="${raw(mark.drawing)}" alt="Dibujo ampliado de la marca ${mark.value || ''}">
+              ${mark.notes ? html`<div class="note">${mark.notes}</div>` : ''}
+            </div>`
+        });
       });
 
       // Paneles de pestaña (leche, peso, salud, reproducción)

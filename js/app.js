@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { buildAlerts, farmStats } from './model.js';
-import { html, raw, icon, toast, navigate, $$, openModal } from './ui.js';
+import { html, raw, icon, toast, navigate, $$, openModal, applyTheme } from './ui.js';
 
 import * as dashboard from './views/dashboard.js';
 import * as groups from './views/groups.js';
@@ -82,6 +82,7 @@ export async function loadState() {
     db.getSettings(), db.listGroups(), db.listAnimals(), db.listMedia()
   ]);
   state.settings = settings;
+  applyTheme(settings?.theme);
   state.groups = groups;
   state.animals = animals;
   state.media = media;
@@ -149,7 +150,7 @@ function buildShell() {
         <div class="brand-mark"><img src="icons/favicon.svg" alt=""></div>
         <div class="brand-text">
           <span class="brand-name">FLORINDA</span>
-          <span class="brand-sub">Establo · v1.2.0</span>
+          <span class="brand-sub">Establo · v1.3.0</span>
         </div>
       </div>
       <nav class="nav" aria-label="Navegación principal">${raw(navHtml)}</nav>
@@ -350,6 +351,51 @@ function isNativeApp() {
   return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 }
 
+function closeTopOverlay() {
+  const modals = document.querySelectorAll('#modal-root .modal-backdrop');
+  if (modals.length) {
+    const top = modals[modals.length - 1];
+    const closeBtn = top.querySelector('[data-modal-close]');
+    if (closeBtn) closeBtn.click();
+    return true;
+  }
+  const sheetRoot = document.getElementById('sheet-root');
+  if (sheetRoot?.childElementCount) {
+    sheetRoot.innerHTML = '';
+    return true;
+  }
+  return false;
+}
+
+async function initNativeNavigation() {
+  if (!isNativeApp()) return;
+  const App = window.Capacitor?.Plugins?.App;
+  if (!App?.addListener) return;
+  try {
+    await App.addListener('backButton', () => {
+      if (closeTopOverlay()) return;
+      const route = parseHash();
+      if (route.name !== 'dashboard') {
+        if (window.history.length > 1) window.history.back();
+        else navigate('#/dashboard');
+        return;
+      }
+      App.exitApp?.();
+    });
+    await App.addListener('appUrlOpen', ({ url }) => {
+      try {
+        const u = new URL(url);
+        if (u.protocol !== 'florinda:') return;
+        const route = u.hostname || u.pathname.replace(/^\/+/, '');
+        const allowed = new Set(['dashboard', 'animals', 'groups', 'milk', 'health', 'reproduction', 'genealogy', 'alerts', 'backup', 'settings']);
+        navigate(`#/${allowed.has(route) ? route : 'dashboard'}`);
+      } catch { /* enlace externo inválido */ }
+    });
+  } catch (err) {
+    console.warn('Navegación nativa no disponible:', err?.message || err);
+  }
+}
+
 function isStandalone() {
   return isNativeApp() || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 }
@@ -437,6 +483,7 @@ async function boot() {
       // El panel muestra el estado vacío con botón para cargar ejemplo.
     }
     db.requestPersistence().catch(() => {});
+    await initNativeNavigation();
   } catch (err) {
     console.error(err);
     const app = document.getElementById('app');

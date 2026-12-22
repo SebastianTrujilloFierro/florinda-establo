@@ -86,8 +86,25 @@ const ICON_PATHS = {
   wifiOff: '<path d="M2 2l20 20"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M5 12.5a10 10 0 0 1 4-2.3"/><path d="M14.5 10.5a10 10 0 0 1 4.5 2"/><circle cx="12" cy="20" r="1" fill="currentColor"/>',
   print: '<path d="M6 9V3h12v6"/><rect x="6" y="14" width="12" height="8"/><path d="M6 18H3v-7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v7h-3"/>',
   moon: '<path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10Z"/>',
+  cloud: '<path d="M17.5 19H7a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 11 4 4 0 0 1 17.5 19Z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'
 };
+
+export const THEME_KEY = 'florinda.theme';
+
+/** Aplica el tema claro/oscuro al documento y lo recuerda para el próximo arranque. */
+export function applyTheme(theme) {
+  const value = theme === 'light' ? 'light' : 'dark';
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = value;
+    const scheme = document.querySelector('meta[name="color-scheme"]');
+    if (scheme) scheme.setAttribute('content', value);
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute('content', value === 'light' ? '#f3f7f4' : '#07110e');
+  }
+  try { localStorage.setItem(THEME_KEY, value); } catch { /* almacenamiento no disponible */ }
+  return value;
+}
 
 export function icon(name, cls = '') {
   const path = ICON_PATHS[name] || ICON_PATHS.info;

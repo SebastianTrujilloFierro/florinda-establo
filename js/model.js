@@ -43,6 +43,53 @@ export const MARK_TYPES = [
   { id: 'otro', label: 'Otra marca' }
 ];
 
+export const MARK_PLACES = [
+  { id: 'cabeza', label: 'Cabeza / frente' },
+  { id: 'oreja_izq', label: 'Oreja izquierda' },
+  { id: 'oreja_der', label: 'Oreja derecha' },
+  { id: 'cuello', label: 'Cuello / papada' },
+  { id: 'lomo', label: 'Lomo / espalda' },
+  { id: 'costado_izq', label: 'Costado izquierdo' },
+  { id: 'costado_der', label: 'Costado derecho' },
+  { id: 'grupa', label: 'Grupa / cadera' },
+  { id: 'patas', label: 'Patas / pezuñas' },
+  { id: 'otro', label: 'Otra zona' }
+];
+
+const MARK_TYPE_IDS = new Set(MARK_TYPES.map((t) => t.id));
+const MARK_PLACE_IDS = new Set(MARK_PLACES.map((p) => p.id));
+const MARK_DRAWING_RE = /^data:image\/(?:png|jpe?g|webp);base64,/i;
+
+export function normalizeMark(m = {}) {
+  return {
+    id: m.id || uid('mrk'),
+    type: MARK_TYPE_IDS.has(m.type) ? m.type : 'arete',
+    place: MARK_PLACE_IDS.has(m.place) ? m.place : '',
+    value: String(m.value || ''),
+    notes: String(m.notes || ''),
+    drawing: typeof m.drawing === 'string' && MARK_DRAWING_RE.test(m.drawing) ? m.drawing : ''
+  };
+}
+
+export function markPlaceLabel(id) {
+  if (!id) return 'Sin ubicación';
+  return MARK_PLACES.find((p) => p.id === id)?.label || 'Otra zona';
+}
+
+export function sortMarks(marks = []) {
+  const placeOrder = new Map(MARK_PLACES.map((p, i) => [p.id, i]));
+  const typeOrder = new Map(MARK_TYPES.map((t, i) => [t.id, i]));
+  return [...marks].sort((a, b) => {
+    const pa = placeOrder.has(a.place) ? placeOrder.get(a.place) : 98;
+    const pb = placeOrder.has(b.place) ? placeOrder.get(b.place) : 98;
+    if (pa !== pb) return pa - pb;
+    const ta = typeOrder.has(a.type) ? typeOrder.get(a.type) : 99;
+    const tb = typeOrder.has(b.type) ? typeOrder.get(b.type) : 99;
+    if (ta !== tb) return ta - tb;
+    return String(a.value || '').localeCompare(String(b.value || ''), 'es', { numeric: true });
+  });
+}
+
 export const HEALTH_TYPES = [
   { id: 'vacuna', label: 'Vacuna', icon: 'syringe' },
   { id: 'tratamiento', label: 'Tratamiento', icon: 'heart' },
@@ -101,7 +148,7 @@ export function normalizeGroup(data = {}) {
     order: Number.isFinite(Number(data.order)) ? Number(data.order) : 99,
     isDefault: !!data.isDefault,
     createdAt: data.createdAt || nowISO(),
-    updatedAt: nowISO()
+    updatedAt: data.updatedAt || nowISO()
   };
 }
 
@@ -129,7 +176,14 @@ export function defaultSettings() {
 }
 
 export function normalizeSettings(data = {}) {
-  return { ...defaultSettings(), ...data, updatedAt: nowISO() };
+  const def = defaultSettings();
+  return {
+    ...def,
+    ...data,
+    theme: data.theme === 'light' ? 'light' : 'dark',
+    createdAt: data.createdAt || def.createdAt,
+    updatedAt: data.updatedAt || def.updatedAt
+  };
 }
 
 export function emptyAnimal(data = {}) {
@@ -180,13 +234,7 @@ export function normalizeAnimal(data = {}) {
   out.sex = data.sex === 'M' ? 'M' : 'F';
   out.status = STATUSES.some((s) => s.id === data.status) ? data.status : 'active';
   out.category = CATEGORIES.some((c) => c.id === data.category) ? data.category : base.category;
-  out.marks = Array.isArray(data.marks) ? data.marks.map((m) => ({
-    id: m.id || uid('mrk'),
-    type: m.type || 'arete',
-    value: String(m.value || ''),
-    notes: String(m.notes || ''),
-    drawing: typeof m.drawing === 'string' && m.drawing.startsWith('data:image/') ? m.drawing : ''
-  })) : [];
+  out.marks = Array.isArray(data.marks) ? data.marks.map(normalizeMark) : [];
   out.previousOwners = Array.isArray(data.previousOwners) ? data.previousOwners.map((p) => ({
     id: p.id || uid('own'),
     name: String(p.name || ''),

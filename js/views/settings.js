@@ -2,7 +2,7 @@
 
 import * as db from '../db.js';
 import { APP_NAME, SCHEMA_VERSION } from '../model.js';
-import { html, icon, toast, confirmDialog, confirmTyped, fmtBytes, openModal } from '../ui.js';
+import { html, raw, icon, toast, confirmDialog, confirmTyped, fmtBytes, openModal, applyTheme } from '../ui.js';
 
 async function photoHash(blob) {
   try {
@@ -115,6 +115,13 @@ export async function render(ctx) {
               <div class="field"><label for="s-address">Ubicación</label><input class="input" id="s-address" maxlength="120" value="${s.address || ''}" placeholder="Vereda, municipio…"></div>
               <div class="field"><label for="s-currency">Símbolo de moneda</label><input class="input" id="s-currency" maxlength="6" value="${s.currency || '$'}"></div>
               <div class="field"><label for="s-backup-days">Recordar copia cada (días)</label><input class="input" id="s-backup-days" type="number" min="1" max="90" step="1" value="${s.backupReminderDays ?? 7}"></div>
+              <div class="field"><label for="s-theme">Apariencia</label>
+                <select class="select" id="s-theme">
+                  <option value="dark" ${raw(s.theme !== 'light' ? 'selected' : '')}>Oscuro · jade</option>
+                  <option value="light" ${raw(s.theme === 'light' ? 'selected' : '')}>Claro · blanco</option>
+                </select>
+                <div class="help">Se aplica y guarda al elegirlo.</div>
+              </div>
               <div class="field full"><button type="submit" class="btn btn-primary">${icon('check')}Guardar ajustes</button></div>
             </form>
           </div>
@@ -181,7 +188,7 @@ export async function render(ctx) {
       </div>
 
       <div class="note" style="margin-top:14px;text-align:center">
-        ${APP_NAME} · Establo v1.2.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+        ${APP_NAME} · Establo v1.3.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
       </div>`,
     mount(root) {
       root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {
@@ -200,6 +207,18 @@ export async function render(ctx) {
           await ctx.refresh();
         } catch (err) {
           toast(err?.message || 'No se pudieron guardar los ajustes', 'error');
+        }
+      });
+
+      root.querySelector('#s-theme')?.addEventListener('change', async (e) => {
+        const theme = e.target.value === 'light' ? 'light' : 'dark';
+        applyTheme(theme);
+        try {
+          await db.saveSettings({ theme });
+          if (ctx.state.settings) ctx.state.settings.theme = theme;
+          toast(theme === 'light' ? 'Modo claro activado' : 'Modo oscuro activado', 'success');
+        } catch (err) {
+          toast(err?.message || 'No se pudo guardar el tema', 'error');
         }
       });
 

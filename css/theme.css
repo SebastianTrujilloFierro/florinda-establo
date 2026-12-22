@@ -781,3 +781,34 @@ a.stat-link:hover { transform: translateY(-2px); border-color: var(--line-strong
   body { background: #fff !important; color: #000; }
   .panel, .detail-hero, .stat, .animal-card { background: #fff !important; color: #000; border-color: #bbb; box-shadow: none; }
 }
+
+/* ============================================================
+   Marcas organizadas, genealogía y acciones de copias (1.3)
+   ============================================================ */
+.gen-spacer { height: 14px; flex: none; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; margin-bottom: 12px; }
+.backup-actions .btn { flex: 1 1 220px; justify-content: center; }
+.mark-row { grid-template-columns: .85fr 1fr 1.15fr 1.15fr 1.2fr auto; }
+.mark-groups { display: grid; gap: 15px; }
+.mark-place-block { display: grid; gap: 8px; }
+.mark-place-title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: var(--cyan); letter-spacing: .03em; text-transform: uppercase; }
+.mark-place-title svg { width: 14px; height: 14px; flex: none; }
+.mark-place-title .muted { font-weight: 500; letter-spacing: 0; text-transform: none; }
+.mark-drawing-btn { position: relative; display: inline-block; padding: 0; border: 0; background: transparent; cursor: zoom-in; max-width: min(100%, 260px); border-radius: 10px; }
+.mark-drawing-btn .mark-drawing { display: block; margin: 0; }
+.mark-drawing-btn:hover .mark-drawing { border-color: var(--line-strong); }
+.mark-drawing-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mark-zoom-hint { position: absolute; right: 7px; bottom: 7px; display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px; border-radius: 99px; color: #f4fffb; background: rgba(6, 18, 14, .74); font-size: 10.5px; font-weight: 700; pointer-events: none; }
+.mark-zoom-hint svg { width: 12px; height: 12px; }
+.mark-zoom-wrap { display: grid; gap: 10px; justify-items: center; }
+.mark-drawing-zoom { width: 100%; max-height: 68dvh; object-fit: contain; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+@media (max-width: 880px) {
+  .mark-row { grid-template-columns: 1fr 1fr; }
+  .mark-row .field:nth-child(3), .mark-row .field:nth-child(4), .mark-row .field:nth-child(5) { grid-column: 1 / -1; }
+  .mark-row [data-remove-row] { grid-column: 1 / -1; justify-self: end; }
+}
+@media (max-width: 420px) {
+  .mark-row { grid-template-columns: 1fr; }
+  .mark-row .field, .mark-row [data-remove-row] { grid-column: 1 / -1; }
+  .mark-row [data-remove-row] { justify-self: end; }
+}

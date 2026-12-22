@@ -2,7 +2,7 @@
 
 import * as db from '../db.js';
 import {
-  exportBackupFile, readBackupFromFile, importBackup, exportCSV
+  exportBackupFile, saveBackupToCloudFile, readBackupFromFile, importBackup, exportCSV
 } from '../backup.js';
 import { html, raw, icon, toast, confirmDialog, fmtDate, fmtBytes } from '../ui.js';
 
@@ -51,8 +51,11 @@ export async function render(ctx) {
               ${icon('info')}
               <div>Se exportarán <b>${state.animals.length} animales</b>, <b>${state.groups.length} grupos</b> y <b>${counts} medios</b> (${fmtBytes(mediaBytes)}).</div>
             </div>
-            <button type="button" class="btn btn-primary btn-lg" id="export-backup">${icon('download')}Exportar copia (.ganado.json)</button>
-            <div class="help" style="margin-top:8px">El archivo puede tardar unos segundos si tienes muchos videos.</div>
+            <div class="backup-actions">
+              <button type="button" class="btn btn-primary btn-lg" id="export-backup">${icon('download')}Exportar copia (.ganado.json)</button>
+              <button type="button" class="btn btn-ghost btn-lg" id="export-cloud">${icon('cloud')}Guardar en la nube (Google Drive)</button>
+            </div>
+            <div class="help" style="margin-top:8px">El archivo puede tardar unos segundos si tienes muchos videos. En Android, <b>Guardar en la nube</b> abre el menú para elegir <b>Google Drive</b>; en PC descarga el archivo para que lo subas a tu Drive. Nunca pedimos tu contraseña de Google.</div>
           </div>
         </div>
 
@@ -65,8 +68,9 @@ export async function render(ctx) {
             <label class="upload-zone" style="margin:12px 0" for="import-file">
               ${icon('file')}
               <span id="import-file-label">Pulsa para elegir el archivo de copia…</span>
-              <input id="import-file" type="file" accept=".json,.ganado.json,application/json">
+              <input id="import-file" type="file">
             </label>
+            <div class="help" style="margin-top:8px">Acepta cualquier archivo y lo revisa antes de importar. Si el teléfono no muestra la copia, elige <b>Abrir desde</b> / <b>Descargas</b> o mueve el archivo a <b>Descargas</b>.</div>
             <div id="import-preview"></div>
           </div>
         </div>
@@ -119,6 +123,28 @@ export async function render(ctx) {
         }
       });
 
+      root.querySelector('#export-cloud')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        btn.innerHTML = `${icon('refresh')}Preparando copia…`;
+        try {
+          const res = await saveBackupToCloudFile();
+          if (res.method === 'share') {
+            toast(`Copia lista para la nube: ${res.filename} (${fmtBytes(res.size)}). Elige Google Drive en el menú.`, 'success', 6000);
+          } else if (res.method === 'download') {
+            toast(`Copia descargada: ${res.filename}. Súbela a tu Google Drive.`, 'info', 6500);
+          } else {
+            toast(`Copia preparada: ${res.filename}`, 'info', 4000);
+          }
+          await ctx.refresh();
+        } catch (err) {
+          console.error(err);
+          toast(err?.message || 'No se pudo preparar la copia para la nube', 'error');
+          btn.disabled = false;
+          btn.innerHTML = `${icon('cloud')}Guardar en la nube (Google Drive)`;
+        }
+      });
+
       root.querySelectorAll('[data-csv]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           btn.disabled = true;
@@ -140,7 +166,8 @@ export async function render(ctx) {
         const file = input.files?.[0];
         preview.innerHTML = '';
         if (!file) return;
-        label.textContent = file.name;
+        input.value = '';
+        label.textContent = `${file.name} (${fmtBytes(file.size || 0)})`;
         preview.innerHTML = html`<div class="note" style="margin-top:8px">${icon('refresh')}Revisando archivo…</div>`;
         try {
           const res = await readBackupFromFile(file);
@@ -204,9 +231,17 @@ export async function render(ctx) {
             try {
               const result = await importBackup(res.backup, { mode });
               const bits = [];
-              if (result.added != null) bits.push(`${result.added} añadidos`);
-              if (result.updated != null) bits.push(`${result.updated} actualizados`);
-              toast(`Copia importada${bits.length ? `: ${bits.join(', ')}` : ''}`, 'success', 5000);
+              if (result.replaced) {
+                if (result.animals) bits.push(`${result.animals} animales`);
+                if (result.groups) bits.push(`${result.groups} grupos`);
+                if (result.media) bits.push(`${result.media} medios`);
+                toast(`Copia restaurada${bits.length ? `: ${bits.join(', ')}` : ''}`, 'success', 5000);
+              } else {
+                if (result.animalsAdded || result.animalsUpdated) bits.push(`${result.animalsAdded || 0} animales nuevos, ${result.animalsUpdated || 0} actualizados`);
+                if (result.groupsAdded || result.groupsUpdated) bits.push(`${result.groupsAdded || 0} grupos nuevos, ${result.groupsUpdated || 0} actualizados`);
+                if (result.mediaAdded) bits.push(`${result.mediaAdded} medios nuevos`);
+                toast(`Copia fusionada${bits.length ? `: ${bits.join(' · ')}` : ' (no había datos más recientes)'}`, 'success', 6000);
+              }
               await ctx.refresh();
             } catch (err) {
               console.error(err);
