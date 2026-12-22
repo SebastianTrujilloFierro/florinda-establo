@@ -1,6 +1,6 @@
 // Florinda · Establo — gráficas ligeras en canvas (sin dependencias)
 
-const PALETTE = ['#45f1de', '#ffb454', '#b58cff', '#7dffa8', '#ff6170', '#69b7ff'];
+const PALETTE = ['#63e6b6', '#f8b75d', '#b9a0ff', '#7ee2a8', '#ff7b87', '#6fb7ff'];
 
 function setupCanvas(canvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -25,8 +25,8 @@ function niceMax(value) {
 function drawGrid(ctx, w, h, pad, max, steps = 4, formatter = (v) => v) {
   ctx.save();
   ctx.font = '10px ui-monospace, monospace';
-  ctx.fillStyle = 'rgba(160, 200, 200, 0.55)';
-  ctx.strokeStyle = 'rgba(80, 224, 212, 0.10)';
+  ctx.fillStyle = 'rgba(154, 179, 168, 0.72)';
+  ctx.strokeStyle = 'rgba(99, 230, 182, 0.10)';
   ctx.lineWidth = 1;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
@@ -51,7 +51,7 @@ export function lineChart(canvas, { labels = [], series = [], yFormat = (v) => M
   const pad = { l: 44, r: 22, t: 14, b: 26 };
   const all = series.flatMap((s) => s.values || []).filter((v) => Number.isFinite(v));
   if (!all.length || !labels.length) {
-    ctx.fillStyle = 'rgba(126,162,162,.8)';
+    ctx.fillStyle = 'rgba(154,179,168,.8)';
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Sin datos para graficar todavía', w / 2, h / 2);
@@ -68,7 +68,7 @@ export function lineChart(canvas, { labels = [], series = [], yFormat = (v) => M
   // etiquetas X (máximo ~6)
   ctx.save();
   ctx.font = '9.5px ui-monospace, monospace';
-  ctx.fillStyle = 'rgba(160, 200, 200, 0.55)';
+  ctx.fillStyle = 'rgba(154, 179, 168, 0.72)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const step = Math.max(1, Math.ceil(n / 6));
@@ -119,7 +119,7 @@ export function lineChart(canvas, { labels = [], series = [], yFormat = (v) => M
       vals.forEach((v, i) => {
         ctx.beginPath();
         ctx.arc(xAt(i), yAt(v), 2.7, 0, Math.PI * 2);
-        ctx.fillStyle = '#061014';
+        ctx.fillStyle = '#0b1a15';
         ctx.fill();
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.7;
@@ -130,14 +130,14 @@ export function lineChart(canvas, { labels = [], series = [], yFormat = (v) => M
 }
 
 /** Gráfica de barras. data: number[] */
-export function barChart(canvas, { labels = [], data = [], color = '#45f1de', yFormat = (v) => Math.round(v) } = {}) {
+export function barChart(canvas, { labels = [], data = [], color = '#63e6b6', yFormat = (v) => Math.round(v) } = {}) {
   if (!canvas) return;
   const { ctx, w, h } = setupCanvas(canvas);
   ctx.clearRect(0, 0, w, h);
   const pad = { l: 44, r: 22, t: 14, b: 26 };
   const vals = (data || []).map((v) => Number(v) || 0);
   if (!vals.length) {
-    ctx.fillStyle = 'rgba(126,162,162,.8)';
+    ctx.fillStyle = 'rgba(154,179,168,.8)';
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Sin datos todavía', w / 2, h / 2);
@@ -165,7 +165,7 @@ export function barChart(canvas, { labels = [], data = [], color = '#45f1de', yF
 
   ctx.save();
   ctx.font = '9.5px ui-monospace, monospace';
-  ctx.fillStyle = 'rgba(160, 200, 200, 0.55)';
+  ctx.fillStyle = 'rgba(154, 179, 168, 0.72)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   const step = Math.max(1, Math.ceil(n / 6));

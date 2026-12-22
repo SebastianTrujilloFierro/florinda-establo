@@ -94,8 +94,14 @@ export async function render(ctx) {
         </select>
       </div>
 
-      <div class="pills" style="margin-bottom:9px" aria-label="Filtrar por grupo">${raw(groupPills)}</div>
-      <div class="pills" style="margin-bottom:16px" aria-label="Filtrar por estado">${raw(statusPills)}</div>
+      <div class="filter-row">
+        <span class="filter-label">Grupo</span>
+        <div class="pills" role="group" aria-label="Filtrar por grupo">${raw(groupPills)}</div>
+      </div>
+      <div class="filter-row">
+        <span class="filter-label">Estado</span>
+        <div class="pills" role="group" aria-label="Filtrar por estado">${raw(statusPills)}</div>
+      </div>
 
       ${state.animals.length === 0
         ? html`<div class="empty">

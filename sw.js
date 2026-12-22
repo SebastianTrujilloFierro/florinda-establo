@@ -1,10 +1,11 @@
 /* Florinda · Establo — service worker offline */
-const VERSION = 'florinda-v1.1.1';
+const VERSION = 'florinda-v1.2.0';
 const SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/app.css',
+  './css/theme.css',
   './icons/favicon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

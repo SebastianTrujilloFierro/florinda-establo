@@ -140,10 +140,10 @@ export async function render(ctx) {
         </div>`}
 
       <div class="stat-grid" style="margin-bottom:16px">
-        <div class="stat green"><div class="stat-icon">${icon('cow')}</div><div><div class="stat-label">Animales activos</div><div class="stat-value">${stats.active ?? active.length}<small>de ${total}</small></div><div class="stat-hint">${stats.females ?? 0} hembras · ${stats.males ?? 0} machos</div></div></div>
-        <div class="stat amber"><div class="stat-icon">${icon('milk')}</div><div><div class="stat-label">Leche hoy</div><div class="stat-value">${milkToday.toFixed(1)}<small>L</small></div><div class="stat-hint">${news.days ? `${news.am.toFixed(1)} L mañana · ${news.pm.toFixed(1)} L tarde` : 'Sin ordeños registrados hoy'}</div></div></div>
-        <div class="stat violet"><div class="stat-icon">${icon('baby')}</div><div><div class="stat-label">Vacas preñadas</div><div class="stat-value">${pregnancies.length}</div><div class="stat-hint">${soon.length} con parto pronto</div></div></div>
-        <div class="stat red"><div class="stat-icon">${icon('bell')}</div><div><div class="stat-label">Alertas</div><div class="stat-value">${urgent.length + warn.length}</div><div class="stat-hint">${urgent.length} urgente${urgent.length === 1 ? '' : 's'} · ${warn.length} aviso${warn.length === 1 ? '' : 's'}</div></div></div>
+        <a class="stat stat-link green" href="#/animals" aria-label="Ver animales activos"><div class="stat-icon">${icon('cow')}</div><div><div class="stat-label">Animales activos</div><div class="stat-value">${stats.active ?? active.length}<small>de ${total}</small></div><div class="stat-hint">${stats.females ?? 0} hembras · ${stats.males ?? 0} machos</div></div></a>
+        <a class="stat stat-link amber" href="#/milk" aria-label="Ir a registro de leche"><div class="stat-icon">${icon('milk')}</div><div><div class="stat-label">Leche hoy</div><div class="stat-value">${milkToday.toFixed(1)}<small>L</small></div><div class="stat-hint">${news.days ? `${news.am.toFixed(1)} L mañana · ${news.pm.toFixed(1)} L tarde` : 'Sin ordeños registrados hoy'}</div></div></a>
+        <a class="stat stat-link violet" href="#/reproduction" aria-label="Ir a reproducción"><div class="stat-icon">${icon('baby')}</div><div><div class="stat-label">Vacas preñadas</div><div class="stat-value">${pregnancies.length}</div><div class="stat-hint">${soon.length} con parto pronto</div></div></a>
+        <a class="stat stat-link red" href="#/alerts" aria-label="Ver alertas"><div class="stat-icon">${icon('bell')}</div><div><div class="stat-label">Alertas</div><div class="stat-value">${urgent.length + warn.length}</div><div class="stat-hint">${urgent.length} urgente${urgent.length === 1 ? '' : 's'} · ${warn.length} aviso${warn.length === 1 ? '' : 's'}</div></div></a>
       </div>
 
       <div class="split" style="margin-bottom:16px">
@@ -154,7 +154,7 @@ export async function render(ctx) {
           </div>
           <div class="panel-body">
             <div class="chart-wrap"><canvas class="chart-canvas" id="dash-milk-chart" style="height:190px"></canvas></div>
-            <div class="chart-legend"><span><i style="background:#ffb454"></i>Litros totales por día</span></div>
+            <div class="chart-legend"><span><i style="background:#f8b75d"></i>Litros totales por día</span></div>
           </div>
         </div>
         <div class="panel">

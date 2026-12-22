@@ -181,7 +181,7 @@ export async function render(ctx) {
       </div>
 
       <div class="note" style="margin-top:14px;text-align:center">
-        ${APP_NAME} · Establo v1.1.1 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+        ${APP_NAME} · Establo v1.2.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
       </div>`,
     mount(root) {
       root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {
