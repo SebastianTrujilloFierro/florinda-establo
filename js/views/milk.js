@@ -178,7 +178,7 @@ export async function render(ctx) {
                         <td class="num">${r.am.toFixed(1)} L</td>
                         <td class="num">${r.pm.toFixed(1)} L</td>
                         <td class="num"><b>${r.total.toFixed(1)} L</b></td>
-                        <td class="actions"><button type="button" class="btn btn-sm btn-ghost" data-go-date="${r.date}">${icon('eye')}Ver</button></td>
+                        <td class="actions"><button type="button" class="btn btn-sm btn-ghost" data-go-date="${r.date}">${icon('eye')}<span class="hide-sm">Ver</span></button></td>
                       </tr>`)}
                   </tbody>
                 </table>
@@ -191,7 +191,7 @@ export async function render(ctx) {
           <div class="panel-head"><h3>Producción de los últimos 14 días</h3></div>
           <div class="panel-body">
             <div class="chart-wrap"><canvas class="chart-canvas" id="milk-chart"></canvas></div>
-            <div class="chart-legend"><span><i style="background:#45f1de"></i>Litros totales del establo</span></div>
+            <div class="chart-legend"><span><i style="background:var(--chart-color, #f8b75d)"></i>Litros totales del establo</span></div>
             <div class="note" style="margin-top:10px">Máximo del período: <b>${Math.max(0, ...last14.values).toFixed(1)} L</b></div>
           </div>
         </div>

@@ -22,7 +22,7 @@ export function coverFor(animal, state) {
 
 export function groupPill(group) {
   if (!group) return html`<span class="chip chip-muted">Sin grupo</span>`;
-  return html`<span class="chip" style="border-color:${esc(group.color)}55;color:${esc(group.color)};background:${esc(group.color)}14">${esc(group.name)}</span>`;
+  return html`<span class="chip group-pill" style="--group-color:${esc(group.color)}">${esc(group.name)}</span>`;
 }
 
 export function statusChip(animal) {

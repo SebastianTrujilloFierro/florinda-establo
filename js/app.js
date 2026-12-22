@@ -150,7 +150,7 @@ function buildShell() {
         <div class="brand-mark"><img src="icons/favicon.svg" alt=""></div>
         <div class="brand-text">
           <span class="brand-name">FLORINDA</span>
-          <span class="brand-sub">Establo · v1.3.0</span>
+          <span class="brand-sub">Establo · v1.3.1</span>
         </div>
       </div>
       <nav class="nav" aria-label="Navegación principal">${raw(navHtml)}</nav>

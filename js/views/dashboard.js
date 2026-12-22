@@ -86,9 +86,9 @@ export async function render(ctx) {
     const inGroup = state.animals.filter((a) => a.groupId === g.id);
     const activeIn = inGroup.filter((a) => a.status === 'active');
     return html`
-      <a class="group-card" href="#/animals?group=${raw(g.id)}" style="--gc:${raw(g.color)}">
+      <a class="group-card" href="#/animals?group=${raw(g.id)}" style="--group-color:${raw(g.color)}">
         <div class="group-top">
-          <div class="group-icon" style="color:${raw(g.color)};background:${raw(g.color)}14;border-color:${raw(g.color)}40">${icon(g.icon || 'layers')}</div>
+          <div class="group-icon">${icon(g.icon || 'layers')}</div>
           <div style="min-width:0">
             <div class="group-name">${g.name}</div>
             <div class="group-desc">${g.description || 'Grupo del establo'}</div>
@@ -154,7 +154,7 @@ export async function render(ctx) {
           </div>
           <div class="panel-body">
             <div class="chart-wrap"><canvas class="chart-canvas" id="dash-milk-chart" style="height:190px"></canvas></div>
-            <div class="chart-legend"><span><i style="background:#f8b75d"></i>Litros totales por día</span></div>
+            <div class="chart-legend"><span><i style="background:var(--chart-color, #f8b75d)"></i>Litros totales por día</span></div>
           </div>
         </div>
         <div class="panel">
@@ -191,7 +191,7 @@ export async function render(ctx) {
           <div class="section-title">Crías en crecimiento</div>
           ${calves.length ? html`
             <div class="table-wrap">
-              <table class="table">
+              <table class="table calves-table">
                 <thead><tr><th>Animal</th><th>Nacimiento</th><th>Edad</th><th>Grupo</th><th></th></tr></thead>
                 <tbody>
                   ${calves.map((c) => {
@@ -201,7 +201,7 @@ export async function render(ctx) {
                       <tr>
                         <td><a href="#/animal/${raw(c.id)}"><b>${c.name || 'Sin nombre'}</b>${c.number ? html` <span class="muted mono">N.º ${c.number}</span>` : ''}</a></td>
                         <td>${fmtDate(c.birthDate)}</td>
-                        <td>${age ? `${age.label} <span class="muted">(${age.shortLabel})</span>` : '—'}</td>
+                        <td>${age ? html`${age.label} <span class="muted">(${age.shortLabel})</span>` : '—'}</td>
                         <td>${g ? g.name : '—'}</td>
                         <td class="actions"><a class="btn btn-sm btn-ghost" href="#/animal/${raw(c.id)}">${icon('eye')}Ver ficha</a></td>
                       </tr>`;

@@ -55,7 +55,7 @@ export async function render(ctx) {
   const groupPills = html`
     <button type="button" class="pill ${raw(!groupFilter ? 'active' : '')}" data-filter-group="">Todos (${state.animals.filter((a) => statusFilter === 'all' || a.status === statusFilter).length})</button>
     ${state.groups.map((g) => html`
-      <button type="button" class="pill ${raw(groupFilter === g.id ? 'active' : '')}" data-filter-group="${raw(g.id)}" style="${raw(groupFilter === g.id ? `border-color:${g.color};background:${g.color}1f;color:${g.color}` : '')}">
+      <button type="button" class="pill group-pill ${raw(groupFilter === g.id ? 'active' : '')}" data-filter-group="${raw(g.id)}" style="--group-color:${raw(g.color)}">
         ${g.name} (${groupCounts.get(g.id) || 0})
       </button>`)}`;
 

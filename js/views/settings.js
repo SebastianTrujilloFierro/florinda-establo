@@ -138,7 +138,7 @@ export async function render(ctx) {
                 <div class="callout info" style="margin:10px 0">${icon('check')}<div>Ya estás usando Florinda como aplicación instalada en este dispositivo.</div></div>` : html`
                 <button type="button" class="btn btn-primary btn-block" id="install-btn" style="margin:10px 0">${icon('download')}Instalar Florinda en este dispositivo</button>
                 <div class="callout info" style="margin:10px 0">${icon('info')}<div>Si estás dentro de WhatsApp, Instagram o Facebook, ese navegador no permite instalar: copia el link y ábrelo en <b>Chrome</b> (Android) o <b>Safari</b> (iPhone).</div></div>`}
-              <ul class="list-clean" style="font-size:12.5px">
+              <ul class="list-clean list-steps" style="font-size:12.5px">
                 <li><b>PC (Linux/Windows/Mac):</b> abre la app en Brave/Chrome desde el servidor local o instálala desde el menú del navegador. En este equipo tienes <span class="mono">run.sh</span> y el acceso directo <span class="mono">florinda.desktop</span>.</li>
                 <li><b>Android:</b> abre la URL en Chrome → menú ⋮ → <b>Instalar aplicación</b>. Queda con su icono y funciona offline.</li>
                 <li><b>iPhone:</b> Safari → Compartir → <b>Agregar a pantalla de inicio</b>.</li>
@@ -188,7 +188,7 @@ export async function render(ctx) {
       </div>
 
       <div class="note" style="margin-top:14px;text-align:center">
-        ${APP_NAME} · Establo v1.3.0 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
+        ${APP_NAME} · Establo v1.3.1 · esquema v${SCHEMA_VERSION} · funciona 100% offline · datos solo en este dispositivo
       </div>`,
     mount(root) {
       root.querySelector('#settings-form')?.addEventListener('submit', async (e) => {

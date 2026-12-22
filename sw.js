@@ -1,5 +1,5 @@
 /* Florinda · Establo — service worker offline */
-const VERSION = 'florinda-v1.3.0';
+const VERSION = 'florinda-v1.3.1';
 const SHELL = [
   './',
   './index.html',
